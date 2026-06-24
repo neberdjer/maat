@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 creations
+
+#ifndef MAAT_DB_H
+#define MAAT_DB_H
+
+#include <libpq-fe.h>
+
+struct db_pool;
+
+struct db_pool *db_pool_open(const char *conninfo, int size);
+void db_pool_close(struct db_pool *p);
+
+PGconn *db_acquire(struct db_pool *p);
+void db_release(struct db_pool *p, PGconn *c);
+
+int db_exec(PGconn *c, const char *sql);
+
+int db_migrate(struct db_pool *p);
+
+#endif

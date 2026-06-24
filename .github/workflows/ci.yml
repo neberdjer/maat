@@ -23,6 +23,20 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container: debian:trixie-slim
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: maat
+          POSTGRES_PASSWORD: maat
+          POSTGRES_DB: maat
+        options: >-
+          --health-cmd "pg_isready -U maat"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://maat:maat@postgres:5432/maat
     steps:
       - name: install deps
         run: |
@@ -31,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: make all
         run: make all
-      - name: smoke
+      - name: smoke (connect + migrate)
         run: MAAT_DATA_DIR=$(mktemp -d) ./build/maat
       - name: make test
         run: make test

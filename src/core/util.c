@@ -44,6 +44,16 @@ const char *maat_basename(const char *path) {
 	return slash ? slash + 1 : path;
 }
 
+bool maat_parse_long(const char *s, long *out) {
+	if (!s || !s[0]) return false;
+	char *end = NULL;
+	errno = 0;
+	long n = strtol(s, &end, 10);
+	if (errno != 0 || end == s || *end != '\0') return false;
+	*out = n;
+	return true;
+}
+
 int maat_resolve_in_path(const char *bin, char *out, size_t cap) {
 	if (strchr(bin, '/')) {
 		if (access(bin, X_OK) != 0) return -1;

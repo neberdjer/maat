@@ -38,13 +38,23 @@ MAAT_SRCS := \
 	src/main.c \
 	src/core/log.c \
 	src/core/util.c \
-	src/core/paths.c
+	src/core/paths.c \
+	src/config/config.c \
+	src/config/settings.c \
+	src/db/db.c \
+	src/db/migrate.c
 
 MAAT_VENDOR_SRCS := \
 	src/vendor/sha256/sha256.c
 
+MIGRATIONS_DIR  := migrations
+MIGRATION_FILES := $(sort $(wildcard $(MIGRATIONS_DIR)/*.sql))
+GEN_TOOL        := $(BUILDDIR)/tools/gen_migrations
+GEN_MIGRATIONS  := $(BUILDDIR)/gen/migrations.c
+
 MAAT_OBJS := $(MAAT_SRCS:%.c=$(BUILDDIR)/%.o) \
-             $(MAAT_VENDOR_SRCS:%.c=$(BUILDDIR)/%.o)
+             $(MAAT_VENDOR_SRCS:%.c=$(BUILDDIR)/%.o) \
+             $(BUILDDIR)/gen/migrations.o
 MAAT_BIN  := $(BUILDDIR)/$(NAME)
 
 CHECK_SRCS := tools/check_headers.c
@@ -73,6 +83,18 @@ $(BUILDDIR)/%.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
+$(GEN_TOOL): tools/gen_migrations.c
+	@mkdir -p $(@D)
+	$(CC) -std=c17 -O2 $(WARN) -o $@ $<
+
+$(GEN_MIGRATIONS): $(MIGRATION_FILES) $(GEN_TOOL)
+	@mkdir -p $(@D)
+	$(GEN_TOOL) $(MIGRATIONS_DIR) > $@
+
+$(BUILDDIR)/gen/migrations.o: $(GEN_MIGRATIONS)
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c -o $@ $<
+
 .PHONY: test
 test: $(CHECK_BIN)
 	$(CHECK_BIN) --check src
@@ -83,7 +105,7 @@ apply-headers: $(CHECK_BIN)
 	$(CHECK_BIN) --apply src
 	$(CHECK_BIN) --apply tools
 
-FMT_SRCS := $(shell find src -path src/vendor -prune -o \( -name '*.c' -o -name '*.h' \) -print) tools/check_headers.c
+FMT_SRCS := $(shell find src -path src/vendor -prune -o \( -name '*.c' -o -name '*.h' \) -print) $(wildcard tools/*.c)
 
 .PHONY: fmt
 fmt:
@@ -101,7 +123,7 @@ SAN_BIN      := $(SAN_BUILDDIR)/$(NAME)
 SAN_FLAGS    := -O0 -g3 -fsanitize=address,undefined -fno-omit-frame-pointer
 SAN_CFLAGS   := $(filter-out -D_FORTIFY_SOURCE=2,$(CFLAGS))
 
-$(SAN_BIN): $(SAN_OBJS) $(SAN_VOBJS)
+$(SAN_BIN): $(SAN_OBJS) $(SAN_VOBJS) $(SAN_BUILDDIR)/gen/migrations.o
 	@mkdir -p $(@D)
 	$(CC) $(SAN_CFLAGS) $(SAN_FLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
@@ -110,6 +132,10 @@ $(SAN_BUILDDIR)/src/vendor/%.o: src/vendor/%.c
 	$(CC) $(filter-out $(VENDOR_WARN_FILTER),$(SAN_CFLAGS)) $(SAN_FLAGS) -c -o $@ $<
 
 $(SAN_BUILDDIR)/src/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(CC) $(SAN_CFLAGS) $(SAN_FLAGS) -c -o $@ $<
+
+$(SAN_BUILDDIR)/gen/migrations.o: $(GEN_MIGRATIONS)
 	@mkdir -p $(@D)
 	$(CC) $(SAN_CFLAGS) $(SAN_FLAGS) -c -o $@ $<
 

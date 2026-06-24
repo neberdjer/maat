@@ -11,6 +11,8 @@ int maat_xasprintf(char **out, const char *fmt, ...) __attribute__((format(print
 
 const char *maat_basename(const char *path);
 
+bool maat_parse_long(const char *s, long *out);
+
 bool maat_in_path(const char *bin);
 int maat_resolve_in_path(const char *bin, char *out, size_t cap);
 
