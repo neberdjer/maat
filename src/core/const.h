@@ -29,12 +29,19 @@
 #define MAAT_DB_POOL_SIZE 8
 #define MAAT_DB_POOL_MAX 1024
 #define MAAT_WORKERS 4
+#define MAAT_TRANSCRIBE_WORKERS 1
 #define MAAT_SCAN_INTERVAL_S 300
 #define MAAT_SCAN_MAX_DEPTH 64
 
 #define MAAT_WHISPER_BIN "whisper-cli"
 #define MAAT_FFMPEG_BIN "ffmpeg"
 #define MAAT_WHISPER_SAMPLE_RATE "16000"
+
+#define MAAT_HTTP_TIMEOUT_S 300
+#define MAAT_HTTP_CONNECT_TIMEOUT_S 10
+#define MAAT_ANTHROPIC_URL "https://api.anthropic.com"
+#define MAAT_ANTHROPIC_VERSION "2023-06-01"
+#define MAAT_LLM_MAX_TOKENS 8192
 
 #define MAAT_AUDIO_EXTS \
 	{".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".flac", ".wav", NULL}

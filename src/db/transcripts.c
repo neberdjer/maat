@@ -7,6 +7,9 @@
 #include "core/util.h"
 #include "db/db.h"
 
+#include <json-c/json.h>
+#include <stdlib.h>
+
 int transcripts_save(struct db_pool *db, long episode_id, const char *kind,
 					 const char *text, const char *segments_json) {
 	char eid[MAAT_INT_STR_CAP];
@@ -18,4 +21,15 @@ int transcripts_save(struct db_pool *db, long episode_id, const char *kind,
 		" ON CONFLICT (episode_id, kind) DO UPDATE SET text = EXCLUDED.text,"
 		" segments = EXCLUDED.segments",
 		4, params);
+}
+
+struct json_object *transcripts_segments(struct db_pool *db, long episode_id, const char *kind) {
+	char eid[MAAT_INT_STR_CAP];
+	const char *params[2] = {maat_ltoa(eid, sizeof eid, episode_id), kind};
+	char *v = db_scalar(
+		db, "SELECT segments::text FROM transcripts WHERE episode_id = $1 AND kind = $2", 2, params);
+	if (!v) return NULL;
+	struct json_object *o = json_tokener_parse(v);
+	free(v);
+	return o;
 }

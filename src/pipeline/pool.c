@@ -3,6 +3,7 @@
 
 #include "pool.h"
 
+#include "core/const.h"
 #include "core/log.h"
 #include "pipeline/job.h"
 
@@ -10,7 +11,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-static struct {
+struct worker_pool {
 	pthread_mutex_t lock;
 	pthread_cond_t cond;
 	struct job *head;
@@ -19,95 +20,114 @@ static struct {
 	int nthreads;
 	bool stopping;
 	bool started;
-} g_pool;
+};
+
+static struct worker_pool g_pools[POOL_LANE_COUNT];
 
 static void job_free(struct job *j) {
 	if (j->free_arg) j->free_arg(j->arg);
 	free(j);
 }
 
-static struct job *dequeue(void) {
-	struct job *j = g_pool.head;
+static struct job *dequeue(struct worker_pool *p) {
+	struct job *j = p->head;
 	if (j) {
-		g_pool.head = j->next;
-		if (!g_pool.head) g_pool.tail = NULL;
+		p->head = j->next;
+		if (!p->head) p->tail = NULL;
 	}
 	return j;
 }
 
 static void *worker(void *arg) {
-	(void)arg;
-	pthread_mutex_lock(&g_pool.lock);
-	while (!g_pool.stopping) {
-		struct job *j = dequeue();
+	struct worker_pool *p = arg;
+	pthread_mutex_lock(&p->lock);
+	while (!p->stopping) {
+		struct job *j = dequeue(p);
 		if (!j) {
-			pthread_cond_wait(&g_pool.cond, &g_pool.lock);
+			pthread_cond_wait(&p->cond, &p->lock);
 			continue;
 		}
-		pthread_mutex_unlock(&g_pool.lock);
+		pthread_mutex_unlock(&p->lock);
 		j->run(j->arg);
 		job_free(j);
-		pthread_mutex_lock(&g_pool.lock);
+		pthread_mutex_lock(&p->lock);
 	}
-	pthread_mutex_unlock(&g_pool.lock);
+	pthread_mutex_unlock(&p->lock);
 	return NULL;
 }
 
-int pool_start(int workers) {
+static int one_start(struct worker_pool *p, int workers) {
 	if (workers < 1) workers = 1;
 
-	g_pool.stopping = false;
-	g_pool.head = NULL;
-	g_pool.tail = NULL;
-	pthread_mutex_init(&g_pool.lock, NULL);
-	pthread_cond_init(&g_pool.cond, NULL);
+	p->stopping = false;
+	p->head = NULL;
+	p->tail = NULL;
+	pthread_mutex_init(&p->lock, NULL);
+	pthread_cond_init(&p->cond, NULL);
 
-	g_pool.threads = calloc((size_t)workers, sizeof *g_pool.threads);
-	if (!g_pool.threads) return -1;
+	p->threads = calloc((size_t)workers, sizeof *p->threads);
+	if (!p->threads) return -1;
 
-	g_pool.nthreads = 0;
+	p->nthreads = 0;
 	for (int i = 0; i < workers; i++) {
-		if (pthread_create(&g_pool.threads[i], NULL, worker, NULL) != 0) break;
-		g_pool.nthreads++;
+		if (pthread_create(&p->threads[i], NULL, worker, p) != 0) break;
+		p->nthreads++;
 	}
-	if (g_pool.nthreads == 0) {
-		free(g_pool.threads);
-		g_pool.threads = NULL;
+	if (p->nthreads == 0) {
+		free(p->threads);
+		p->threads = NULL;
 		return -1;
 	}
 
-	g_pool.started = true;
-	log_info("worker pool: %d threads", g_pool.nthreads);
+	p->started = true;
 	return 0;
 }
 
-void pool_stop(void) {
-	if (!g_pool.started) return;
-	g_pool.started = false;
+static void one_stop(struct worker_pool *p) {
+	if (!p->started) return;
+	p->started = false;
 
-	pthread_mutex_lock(&g_pool.lock);
-	g_pool.stopping = true;
-	pthread_cond_broadcast(&g_pool.cond);
-	pthread_mutex_unlock(&g_pool.lock);
+	pthread_mutex_lock(&p->lock);
+	p->stopping = true;
+	pthread_cond_broadcast(&p->cond);
+	pthread_mutex_unlock(&p->lock);
 
-	for (int i = 0; i < g_pool.nthreads; i++)
-		pthread_join(g_pool.threads[i], NULL);
+	for (int i = 0; i < p->nthreads; i++)
+		pthread_join(p->threads[i], NULL);
 
-	for (struct job *j = g_pool.head; j;) {
+	for (struct job *j = p->head; j;) {
 		struct job *next = j->next;
 		job_free(j);
 		j = next;
 	}
-	g_pool.head = NULL;
-	g_pool.tail = NULL;
+	p->head = NULL;
+	p->tail = NULL;
 
-	free(g_pool.threads);
-	g_pool.threads = NULL;
-	pthread_mutex_destroy(&g_pool.lock);
-	pthread_cond_destroy(&g_pool.cond);
+	free(p->threads);
+	p->threads = NULL;
+	pthread_mutex_destroy(&p->lock);
+	pthread_cond_destroy(&p->cond);
 }
 
-void pool_submit(void (*run)(void *arg), void *arg, void (*free_arg)(void *arg)) {
+int pool_start(int workers) {
+	if (one_start(&g_pools[POOL_GENERAL], workers) != 0) return -1;
+	if (one_start(&g_pools[POOL_GPU], MAAT_TRANSCRIBE_WORKERS) != 0) {
+		one_stop(&g_pools[POOL_GENERAL]);
+		return -1;
+	}
+
+	log_info("worker pool: %d general + %d transcribe", g_pools[POOL_GENERAL].nthreads,
+			 g_pools[POOL_GPU].nthreads);
+	return 0;
+}
+
+void pool_stop(void) {
+	one_stop(&g_pools[POOL_GPU]);
+	one_stop(&g_pools[POOL_GENERAL]);
+}
+
+void pool_submit(enum pool_lane lane, void (*run)(void *arg), void *arg,
+				 void (*free_arg)(void *arg)) {
 	struct job *j = calloc(1, sizeof *j);
 	if (!j) {
 		if (free_arg) free_arg(arg);
@@ -117,13 +137,14 @@ void pool_submit(void (*run)(void *arg), void *arg, void (*free_arg)(void *arg))
 	j->arg = arg;
 	j->free_arg = free_arg;
 
-	pthread_mutex_lock(&g_pool.lock);
-	if (g_pool.tail) {
-		g_pool.tail->next = j;
+	struct worker_pool *p = &g_pools[lane];
+	pthread_mutex_lock(&p->lock);
+	if (p->tail) {
+		p->tail->next = j;
 	} else {
-		g_pool.head = j;
+		p->head = j;
 	}
-	g_pool.tail = j;
-	pthread_cond_signal(&g_pool.cond);
-	pthread_mutex_unlock(&g_pool.lock);
+	p->tail = j;
+	pthread_cond_signal(&p->cond);
+	pthread_mutex_unlock(&p->lock);
 }

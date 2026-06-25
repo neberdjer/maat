@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 creations
 
+#include <curl/curl.h>
 #include <signal.h>
 #include <stdlib.h>
 
@@ -13,6 +14,7 @@
 #include "core/util.h"
 #include "db/db.h"
 #include "http/server.h"
+#include "llm/detect.h"
 #include "pipeline/pool.h"
 #include "pipeline/scheduler.h"
 #include "transcribe/whisper.h"
@@ -35,6 +37,8 @@ int main(void) {
 	log_info("maat %s starting", MAAT_VERSION);
 	log_info("data dir: %s", cfg->data_dir);
 
+	curl_global_init(CURL_GLOBAL_DEFAULT);
+
 	struct db_pool *db = db_pool_open(cfg->database_url, cfg->pool_size);
 	if (!db) die("could not connect to database");
 	if (db_migrate(db) != 0) die("database migration failed");
@@ -43,6 +47,7 @@ int main(void) {
 	int workers = (int)settings_get_int(db, "worker_count", MAAT_WORKERS);
 	if (pool_start(workers) != 0) die("could not start worker pool");
 	transcribe_enqueue_pending(db);
+	detect_enqueue_pending(db);
 	if (scheduler_start(db) != 0) die("could not start scan scheduler");
 
 	int rc = http_serve(db);
@@ -50,6 +55,7 @@ int main(void) {
 	scheduler_stop();
 	pool_stop();
 	db_pool_close(db);
+	curl_global_cleanup();
 	config_free();
 	return rc == 0 ? 0 : 1;
 }

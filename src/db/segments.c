@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 creations
+
+#include "segments.h"
+
+#include "core/const.h"
+#include "core/util.h"
+#include "db/db.h"
+
+#include <stdio.h>
+
+int segments_clear(struct db_pool *db, long episode_id) {
+	char eid[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(eid, sizeof eid, episode_id)};
+	return db_exec_ok(db, "DELETE FROM segments WHERE episode_id = $1", 1, params);
+}
+
+int segments_insert(struct db_pool *db, long episode_id, double start_s, double end_s,
+					double confidence, const char *reason) {
+	char eid[MAAT_INT_STR_CAP], st[MAAT_INT_STR_CAP], en[MAAT_INT_STR_CAP], cf[MAAT_INT_STR_CAP];
+	snprintf(st, sizeof st, "%.3f", start_s);
+	snprintf(en, sizeof en, "%.3f", end_s);
+	snprintf(cf, sizeof cf, "%.4f", confidence);
+	const char *params[7] = {maat_ltoa(eid, sizeof eid, episode_id), st, en, st, en, cf, reason};
+	return db_exec_ok(
+		db,
+		"INSERT INTO segments"
+		" (episode_id, original_start_s, original_end_s, start_s, end_s, confidence, reason)"
+		" VALUES ($1, $2, $3, $4, $5, $6, $7)",
+		7, params);
+}

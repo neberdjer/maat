@@ -165,7 +165,7 @@ void scan_submit(struct db_pool *db, long watch_dir_id, const char *path, bool r
 		free(j);
 		return;
 	}
-	pool_submit(scan_job_run, j, scan_job_free);
+	pool_submit(POOL_GENERAL, scan_job_run, j, scan_job_free);
 }
 
 static void enqueue_one(long id, const char *path, bool recursive, void *ud) {

@@ -51,6 +51,16 @@ int episodes_claim(struct db_pool *db, long id) {
 		1, params);
 }
 
+int episodes_claim_detect(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	return db_exec_params(
+		db,
+		"UPDATE episodes SET status = 'processing', updated_at = now()"
+		" WHERE id = $1 AND status = 'detecting'",
+		1, params);
+}
+
 char *episodes_source(struct db_pool *db, long id) {
 	char idb[MAAT_INT_STR_CAP];
 	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
@@ -68,6 +78,13 @@ int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s) {
 		2, params);
 }
 
+int episodes_set_done(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	return db_exec_ok(db, "UPDATE episodes SET status = 'done', updated_at = now() WHERE id = $1", 1,
+					  params);
+}
+
 int episodes_set_error(struct db_pool *db, long id, const char *msg) {
 	char idb[MAAT_INT_STR_CAP];
 	const char *params[2] = {maat_ltoa(idb, sizeof idb, id), msg};
@@ -82,9 +99,20 @@ int episodes_reset_stuck(struct db_pool *db) {
 		0, NULL);
 }
 
-int episodes_each_pending(struct db_pool *db, episode_id_fn fn, void *ud) {
+int episodes_reset_stuck_detect(struct db_pool *db) {
+	return db_exec_params(
+		db,
+		"UPDATE episodes SET status = 'detecting', updated_at = now()"
+		" WHERE status = 'processing'"
+		" AND NOT EXISTS (SELECT 1 FROM segments s WHERE s.episode_id = episodes.id)",
+		0, NULL);
+}
+
+int episodes_each_status(struct db_pool *db, const char *status, episode_id_fn fn, void *ud) {
+	const char *params[1] = {status};
 	PGconn *c = db_acquire(db);
-	PGresult *r = PQexec(c, "SELECT id FROM episodes WHERE status = 'pending' ORDER BY id");
+	PGresult *r = PQexecParams(c, "SELECT id FROM episodes WHERE status = $1 ORDER BY id", 1, NULL,
+							   params, NULL, NULL, 0);
 
 	int rc = -1;
 	if (PQresultStatus(r) == PGRES_TUPLES_OK) {

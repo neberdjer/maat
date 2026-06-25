@@ -19,6 +19,10 @@ static char *env_dup(const char *name, const char *fallback) {
 	return v ? strdup(v) : NULL;
 }
 
+char *config_resolve_secret(const char *env_name) {
+	return env_name && env_name[0] ? env_dup(env_name, NULL) : NULL;
+}
+
 const char *config_load(void) {
 	g_cfg.database_url = env_dup("DATABASE_URL", NULL);
 	g_cfg.bind = env_dup("MAAT_BIND", MAAT_DEFAULT_BIND);

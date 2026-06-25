@@ -48,7 +48,15 @@ MAAT_SRCS := \
 	src/db/episodes.c \
 	src/db/watch_dirs.c \
 	src/db/transcripts.c \
+	src/db/segments.c \
+	src/db/llm_profiles.c \
 	src/hash/hash.c \
+	src/net/http.c \
+	src/llm/provider.c \
+	src/llm/anthropic.c \
+	src/llm/openai.c \
+	src/llm/prompt.c \
+	src/llm/detect.c \
 	src/watch/scan.c \
 	src/transcribe/whisper.c \
 	src/pipeline/pool.c \

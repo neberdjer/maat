@@ -11,6 +11,7 @@
 #include "core/util.h"
 #include "db/episodes.h"
 #include "db/transcripts.h"
+#include "llm/detect.h"
 #include "pipeline/pool.h"
 
 #include <json-c/json.h>
@@ -142,6 +143,7 @@ static void transcribe_run(void *arg) {
 	if (transcripts_save(db, id, "before", text, segs) == 0) {
 		episodes_finish_transcribe(db, id, duration);
 		log_info("transcribed episode %ld (%.1fs)", id, duration);
+		detect_submit(db, id);
 	} else {
 		episodes_set_error(db, id, "could not save transcript");
 	}
@@ -166,7 +168,7 @@ void transcribe_submit(struct db_pool *db, long episode_id) {
 	if (!j) return;
 	j->db = db;
 	j->id = episode_id;
-	pool_submit(transcribe_run, j, transcribe_free);
+	pool_submit(POOL_GPU, transcribe_run, j, transcribe_free);
 }
 
 static void submit_cb(long id, void *ud) {
@@ -175,5 +177,5 @@ static void submit_cb(long id, void *ud) {
 
 void transcribe_enqueue_pending(struct db_pool *db) {
 	episodes_reset_stuck(db);
-	episodes_each_pending(db, submit_cb, db);
+	episodes_each_status(db, "pending", submit_cb, db);
 }

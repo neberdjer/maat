@@ -22,4 +22,6 @@ const char *config_load(void);
 const struct config *config(void);
 void config_free(void);
 
+char *config_resolve_secret(const char *env_name);
+
 #endif
