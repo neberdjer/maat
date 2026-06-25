@@ -40,12 +40,17 @@ MAAT_SRCS := \
 	src/core/util.c \
 	src/core/paths.c \
 	src/config/config.c \
+	src/config/dotenv.c \
 	src/config/settings.c \
 	src/db/db.c \
-	src/db/migrate.c
+	src/db/migrate.c \
+	src/http/server.c
 
 MAAT_VENDOR_SRCS := \
-	src/vendor/sha256/sha256.c
+	src/vendor/sha256/sha256.c \
+	src/vendor/civetweb/civetweb.c
+
+CIVET_CFLAGS := -std=c17 -w -pthread -DNO_SSL -DNO_CGI -DUSE_STACK_SIZE=102400
 
 MIGRATIONS_DIR  := migrations
 MIGRATION_FILES := $(sort $(wildcard $(MIGRATIONS_DIR)/*.sql))
@@ -74,6 +79,10 @@ $(MAAT_BIN): $(MAAT_OBJS)
 $(CHECK_BIN): $(CHECK_OBJS)
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+
+$(BUILDDIR)/src/vendor/civetweb/civetweb.o: src/vendor/civetweb/civetweb.c
+	@mkdir -p $(@D)
+	$(CC) $(CIVET_CFLAGS) -O2 -c -o $@ $<
 
 $(BUILDDIR)/src/vendor/%.o: src/vendor/%.c
 	@mkdir -p $(@D)
@@ -126,6 +135,10 @@ SAN_CFLAGS   := $(filter-out -D_FORTIFY_SOURCE=2,$(CFLAGS))
 $(SAN_BIN): $(SAN_OBJS) $(SAN_VOBJS) $(SAN_BUILDDIR)/gen/migrations.o
 	@mkdir -p $(@D)
 	$(CC) $(SAN_CFLAGS) $(SAN_FLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+
+$(SAN_BUILDDIR)/src/vendor/civetweb/civetweb.o: src/vendor/civetweb/civetweb.c
+	@mkdir -p $(@D)
+	$(CC) $(CIVET_CFLAGS) -O0 -g3 $(SAN_FLAGS) -c -o $@ $<
 
 $(SAN_BUILDDIR)/src/vendor/%.o: src/vendor/%.c
 	@mkdir -p $(@D)

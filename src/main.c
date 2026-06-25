@@ -4,18 +4,21 @@
 #define _XOPEN_SOURCE 700
 
 #include <signal.h>
+#include <stdlib.h>
 
 #include "config/config.h"
+#include "config/dotenv.h"
+#include "core/const.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/util.h"
 #include "db/db.h"
-
-#ifndef MAAT_VERSION
-#define MAAT_VERSION "0.1.0"
-#endif
+#include "http/server.h"
 
 int main(void) {
+	const char *env_file = getenv("MAAT_ENV_FILE");
+	dotenv_load(env_file && env_file[0] ? env_file : MAAT_ENV_FILE_DEFAULT);
+
 	struct config cfg;
 	const char *err = config_load_env(&cfg);
 	if (err) {
@@ -38,9 +41,9 @@ int main(void) {
 	if (db_migrate(db) != 0) die("database migration failed");
 	log_info("database ready");
 
-	log_warn("server not yet implemented");
+	int rc = http_serve(&cfg, db);
 
 	db_pool_close(db);
 	config_free(&cfg);
-	return 0;
+	return rc == 0 ? 0 : 1;
 }

@@ -11,3 +11,4 @@ vgcore.*
 *.log
 .DS_Store
 result
+.env
