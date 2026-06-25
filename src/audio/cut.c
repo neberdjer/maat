@@ -14,6 +14,7 @@
 #include "pipeline/pool.h"
 
 #include <json-c/json.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,16 +39,23 @@ static int part_path(char *buf, size_t cap, const char *dir, size_t i, const cha
 	return snprintf(buf, cap, "%s/%zu.%s", dir, i, ext) >= (int)cap ? -1 : 0;
 }
 
+static bool span_at(struct json_object *removed, size_t i, double *a, double *b) {
+	struct json_object *seg = json_object_array_get_idx(removed, i);
+	struct json_object *s, *e;
+	if (!json_object_object_get_ex(seg, "start_s", &s)) return false;
+	if (!json_object_object_get_ex(seg, "end_s", &e)) return false;
+	*a = json_object_get_double(s);
+	*b = json_object_get_double(e);
+	return true;
+}
+
 static size_t build_keeps(struct json_object *removed, double duration, struct range **out) {
 	size_t nrem = json_object_array_length(removed);
 	struct range *rem = nrem ? calloc(nrem, sizeof *rem) : NULL;
 	size_t m = 0;
 	for (size_t i = 0; rem && i < nrem; i++) {
-		struct json_object *seg = json_object_array_get_idx(removed, i);
-		struct json_object *s, *e;
-		if (!json_object_object_get_ex(seg, "start_s", &s)) continue;
-		if (!json_object_object_get_ex(seg, "end_s", &e)) continue;
-		double a = json_object_get_double(s), b = json_object_get_double(e);
+		double a, b;
+		if (!span_at(removed, i, &a, &b)) continue;
 		if (a < 0) a = 0;
 		if (b > duration) b = duration;
 		if (b > a) rem[m++] = (struct range){a, b};
@@ -139,6 +147,30 @@ static int cut_copy(const char *ffmpeg, const char *src, const char *out, const 
 	return rc;
 }
 
+static int cut_markers(const char *ffmpeg, const char *src, const char *out,
+					   struct json_object *removed) {
+	char meta[MAAT_PATH_MAX];
+	if (snprintf(meta, sizeof meta, "%s.meta", out) >= (int)sizeof meta) return -1;
+
+	FILE *f = fopen(meta, "w");
+	if (!f) return -1;
+	fputs(";FFMETADATA1\n", f);
+	size_t n = json_object_array_length(removed);
+	for (size_t i = 0; i < n; i++) {
+		double a, b;
+		if (!span_at(removed, i, &a, &b)) continue;
+		fprintf(f, "[CHAPTER]\nTIMEBASE=1/1000\nSTART=%ld\nEND=%ld\ntitle=%s\n", (long)(a * 1000),
+				(long)(b * 1000), MAAT_AD_CHAPTER_TITLE);
+	}
+	fclose(f);
+
+	const char *argv[] = {ffmpeg, "-nostdin", "-y", "-i", src, "-i", meta, "-map",
+						  "0", "-map_metadata", "1", "-codec", "copy", out, NULL};
+	int rc = maat_run(argv);
+	unlink(meta);
+	return rc;
+}
+
 static void cut_run(void *arg) {
 	struct cut_job *j = arg;
 	struct db_pool *db = j->db;
@@ -148,7 +180,7 @@ static void cut_run(void *arg) {
 
 	char *mode = episodes_ad_mode(db, id);
 	char *source = episodes_source(db, id);
-	char *method = settings_get(db, "cut_method", MAAT_CUT_METHOD);
+	char *method = NULL;
 	char *ffmpeg = settings_get(db, "ffmpeg_bin", MAAT_FFMPEG_BIN);
 	struct json_object *removed = NULL;
 	struct range *keeps = NULL;
@@ -156,10 +188,6 @@ static void cut_run(void *arg) {
 
 	if (!source) {
 		episodes_set_error(db, id, "missing source");
-		goto cleanup;
-	}
-	if (mode && strcmp(mode, "markers") == 0) {
-		episodes_set_error(db, id, "markers mode not yet implemented");
 		goto cleanup;
 	}
 
@@ -170,11 +198,7 @@ static void cut_run(void *arg) {
 	}
 
 	removed = segments_removed(db, id);
-	size_t nk = build_keeps(removed, duration, &keeps);
-	if (nk == 0) {
-		episodes_set_error(db, id, "nothing to keep after cut");
-		goto cleanup;
-	}
+	size_t nrem = json_object_array_length(removed);
 
 	if (paths_join(outdir, sizeof outdir, config()->data_dir, MAAT_OUTPUT_SUBDIR) != 0 ||
 		paths_mkdir_p(outdir) != 0) {
@@ -184,6 +208,23 @@ static void cut_run(void *arg) {
 	const char *ext = source_ext(source);
 	if (snprintf(out, sizeof out, "%s/%ld.%s", outdir, id, ext) >= (int)sizeof out) {
 		episodes_set_error(db, id, "output path too long");
+		goto cleanup;
+	}
+
+	if (mode && strcmp(mode, "markers") == 0) {
+		if (cut_markers(ffmpeg, source, out, removed) != 0) {
+			episodes_set_error(db, id, "ffmpeg markers failed");
+			goto cleanup;
+		}
+		episodes_finish_cut(db, id, out, duration);
+		log_info("marked %zu ad chapter(s) in episode %ld", nrem, id);
+		goto cleanup;
+	}
+
+	method = settings_get(db, "cut_method", MAAT_CUT_METHOD);
+	size_t nk = build_keeps(removed, duration, &keeps);
+	if (nk == 0) {
+		episodes_set_error(db, id, "nothing to keep after cut");
 		goto cleanup;
 	}
 
@@ -198,8 +239,7 @@ static void cut_run(void *arg) {
 	for (size_t i = 0; i < nk; i++)
 		out_dur += keeps[i].b - keeps[i].a;
 	episodes_finish_cut(db, id, out, out_dur);
-	log_info("cut episode %ld: removed %zu segment(s) -> %.1fs", id,
-			 (size_t)json_object_array_length(removed), out_dur);
+	log_info("cut episode %ld: removed %zu segment(s) -> %.1fs", id, nrem, out_dur);
 
 cleanup:
 	free(mode);
