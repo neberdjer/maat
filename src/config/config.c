@@ -11,6 +11,9 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+static struct config g_cfg;
 
 static char *env_dup(const char *name, const char *fallback) {
 	const char *v = getenv(name);
@@ -18,32 +21,44 @@ static char *env_dup(const char *name, const char *fallback) {
 	return v ? strdup(v) : NULL;
 }
 
-const char *config_load_env(struct config *cfg) {
-	cfg->database_url = env_dup("DATABASE_URL", NULL);
-	cfg->bind = env_dup("MAAT_BIND", MAAT_DEFAULT_BIND);
-	cfg->data_dir = strdup(paths_data_dir());
+const char *config_load(void) {
+	g_cfg.database_url = env_dup("DATABASE_URL", NULL);
+	g_cfg.bind = env_dup("MAAT_BIND", MAAT_DEFAULT_BIND);
+	g_cfg.data_dir = env_dup("MAAT_DATA_DIR", paths_default_data_dir());
+	g_cfg.public_dir = env_dup("MAAT_PUBLIC_DIR", paths_default_public_dir());
+	g_cfg.allowed_roots = env_dup("MAAT_ALLOWED_ROOTS", NULL);
 
 	long n;
-	cfg->port = MAAT_DEFAULT_PORT;
-	if (maat_parse_long(getenv("MAAT_PORT"), &n) && n > 0 && n <= 65535) {
-		cfg->port = (int)n;
+	g_cfg.port = MAAT_DEFAULT_PORT;
+	if (maat_parse_long(getenv("MAAT_PORT"), &n) && n > 0 && n <= MAAT_PORT_MAX) {
+		g_cfg.port = (int)n;
 	}
 
-	cfg->pool_size = MAAT_DB_POOL_SIZE;
+	g_cfg.pool_size = MAAT_DB_POOL_SIZE;
 	if (maat_parse_long(getenv("MAAT_DB_POOL_SIZE"), &n) && n >= 1 && n <= MAAT_DB_POOL_MAX) {
-		cfg->pool_size = (int)n;
+		g_cfg.pool_size = (int)n;
 	}
 
 	const char *dbg = getenv("MAAT_DEBUG");
-	cfg->debug = dbg && dbg[0] && strcmp(dbg, "0") != 0;
+	g_cfg.debug = dbg && dbg[0] && strcmp(dbg, "0") != 0;
+	g_cfg.color = isatty(STDERR_FILENO) && getenv("NO_COLOR") == NULL;
 
-	if (!cfg->database_url) return "DATABASE_URL is required";
-	if (!cfg->bind || !cfg->data_dir) return "out of memory loading configuration";
+	if (!g_cfg.database_url) return "DATABASE_URL is required";
+	if (!g_cfg.bind || !g_cfg.data_dir || !g_cfg.public_dir) {
+		return "out of memory loading configuration";
+	}
 	return NULL;
 }
 
-void config_free(struct config *cfg) {
-	free(cfg->database_url);
-	free(cfg->bind);
-	free(cfg->data_dir);
+const struct config *config(void) {
+	return &g_cfg;
+}
+
+void config_free(void) {
+	free(g_cfg.database_url);
+	free(g_cfg.bind);
+	free(g_cfg.data_dir);
+	free(g_cfg.public_dir);
+	free(g_cfg.allowed_roots);
+	g_cfg = (struct config){0};
 }

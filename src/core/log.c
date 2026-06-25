@@ -7,8 +7,6 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
 
 static bool g_silent;
 static bool g_debug;
@@ -22,16 +20,10 @@ bool log_is_silent(void) {
 	return g_silent;
 }
 
-void log_init(bool silent, bool debug) {
+void log_init(bool silent, bool debug, bool color) {
 	g_silent = silent;
 	g_debug = debug;
 
-	const char *env = getenv("MAAT_DEBUG");
-	if (env && env[0] && strcmp(env, "0") != 0) {
-		g_debug = true;
-	}
-
-	bool color = isatty(STDERR_FILENO) && getenv("NO_COLOR") == NULL;
 	if (color) {
 		C_RED = "\033[31m";
 		C_YELLOW = "\033[33m";

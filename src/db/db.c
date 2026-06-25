@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 creations
 
+#define _XOPEN_SOURCE 700
+
 #include "db.h"
 
 #include "core/log.h"
 
+#include <json-c/json.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 
 struct db_pool {
 	pthread_mutex_t lock;
@@ -101,4 +105,62 @@ int db_exec(PGconn *c, const char *sql) {
 	if (!ok) log_error("db exec failed: %s", PQerrorMessage(c));
 	PQclear(r);
 	return ok ? 0 : -1;
+}
+
+enum {
+	PG_OID_BOOL = 16,
+	PG_OID_INT8 = 20,
+	PG_OID_INT2 = 21,
+	PG_OID_INT4 = 23,
+	PG_OID_FLOAT4 = 700,
+	PG_OID_FLOAT8 = 701,
+	PG_OID_NUMERIC = 1700,
+};
+
+static struct json_object *cell_to_json(const PGresult *r, int i, int j) {
+	if (PQgetisnull(r, i, j)) return NULL;
+	const char *v = PQgetvalue(r, i, j);
+
+	switch (PQftype(r, j)) {
+	case PG_OID_BOOL:
+		return json_object_new_boolean(v[0] == 't');
+	case PG_OID_INT2:
+	case PG_OID_INT4:
+	case PG_OID_INT8:
+		return json_object_new_int64(strtoll(v, NULL, 10));
+	case PG_OID_FLOAT4:
+	case PG_OID_FLOAT8:
+	case PG_OID_NUMERIC:
+		return json_object_new_double(strtod(v, NULL));
+	default:
+		return json_object_new_string(v);
+	}
+}
+
+struct json_object *db_rows_to_json(const PGresult *r) {
+	struct json_object *arr = json_object_new_array();
+	int rows = PQntuples(r);
+	int cols = PQnfields(r);
+
+	for (int i = 0; i < rows; i++) {
+		struct json_object *obj = json_object_new_object();
+		for (int j = 0; j < cols; j++) {
+			json_object_object_add(obj, PQfname(r, j), cell_to_json(r, i, j));
+		}
+		json_object_array_add(arr, obj);
+	}
+
+	return arr;
+}
+
+struct json_object *db_query_rows(struct db_pool *p, const char *sql) {
+	PGconn *c = db_acquire(p);
+	PGresult *r = PQexec(c, sql);
+
+	struct json_object *out = NULL;
+	if (PQresultStatus(r) == PGRES_TUPLES_OK) out = db_rows_to_json(r);
+
+	PQclear(r);
+	db_release(p, c);
+	return out;
 }

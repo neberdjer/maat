@@ -6,8 +6,8 @@
 
 #include <stddef.h>
 
-const char *paths_data_dir(void);
-const char *paths_public_dir(void);
+const char *paths_default_data_dir(void);
+const char *paths_default_public_dir(void);
 
 int paths_mkdir_p(const char *path);
 

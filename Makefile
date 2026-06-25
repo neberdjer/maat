@@ -44,6 +44,11 @@ MAAT_SRCS := \
 	src/config/settings.c \
 	src/db/db.c \
 	src/db/migrate.c \
+	src/db/episodes.c \
+	src/db/watch_dirs.c \
+	src/hash/hash.c \
+	src/watch/scan.c \
+	src/api/api.c \
 	src/http/server.c
 
 MAAT_VENDOR_SRCS := \

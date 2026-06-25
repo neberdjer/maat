@@ -27,10 +27,7 @@ static int exe_dir(char *out, size_t cap) {
 	return 0;
 }
 
-const char *paths_data_dir(void) {
-	const char *env = getenv("MAAT_DATA_DIR");
-	if (env && env[0]) return env;
-
+const char *paths_default_data_dir(void) {
 	static char cached[MAAT_PATH_MAX];
 	if (cached[0]) return cached;
 
@@ -44,10 +41,7 @@ const char *paths_data_dir(void) {
 	return cached;
 }
 
-const char *paths_public_dir(void) {
-	const char *env = getenv("MAAT_PUBLIC_DIR");
-	if (env && env[0]) return env;
-
+const char *paths_default_public_dir(void) {
 	static char cached[MAAT_PATH_MAX];
 	if (cached[0]) return cached;
 

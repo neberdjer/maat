@@ -6,7 +6,7 @@
 
 #include <stdbool.h>
 
-void log_init(bool silent, bool debug);
+void log_init(bool silent, bool debug, bool color);
 bool log_is_silent(void);
 
 void log_debug(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

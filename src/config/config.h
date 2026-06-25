@@ -9,13 +9,17 @@
 struct config {
 	char *database_url;
 	char *bind;
-	int port;
 	char *data_dir;
+	char *public_dir;
+	char *allowed_roots;
+	int port;
 	int pool_size;
 	bool debug;
+	bool color;
 };
 
-const char *config_load_env(struct config *cfg);
-void config_free(struct config *cfg);
+const char *config_load(void);
+const struct config *config(void);
+void config_free(void);
 
 #endif

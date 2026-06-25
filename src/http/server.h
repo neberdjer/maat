@@ -4,9 +4,8 @@
 #ifndef MAAT_HTTP_SERVER_H
 #define MAAT_HTTP_SERVER_H
 
-struct config;
 struct db_pool;
 
-int http_serve(const struct config *cfg, struct db_pool *db);
+int http_serve(struct db_pool *db);
 
 #endif

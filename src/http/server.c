@@ -5,10 +5,10 @@
 
 #include "server.h"
 
+#include "api/api.h"
 #include "config/config.h"
 #include "core/const.h"
 #include "core/log.h"
-#include "core/paths.h"
 #include "core/util.h"
 #include "vendor/civetweb/civetweb.h"
 
@@ -24,20 +24,6 @@ static void on_signal(int sig) {
 	g_stop = 1;
 }
 
-static int health_handler(struct mg_connection *conn, void *cbdata) {
-	(void)cbdata;
-	char body[128];
-	int n = snprintf(body, sizeof body, "{\"status\":\"ok\",\"version\":\"%s\"}\n", MAAT_VERSION);
-	mg_printf(conn,
-			  "HTTP/1.1 200 OK\r\n"
-			  "Content-Type: application/json\r\n"
-			  "Content-Length: %d\r\n"
-			  "Connection: close\r\n"
-			  "\r\n%s",
-			  n, body);
-	return 200;
-}
-
 static int root_handler(struct mg_connection *conn, void *cbdata) {
 	const char *docroot = cbdata;
 	const struct mg_request_info *ri = mg_get_request_info(conn);
@@ -51,15 +37,14 @@ static int root_handler(struct mg_connection *conn, void *cbdata) {
 	return 0;
 }
 
-int http_serve(const struct config *cfg, struct db_pool *db) {
-	(void)db;
+int http_serve(struct db_pool *db) {
+	const struct config *cfg = config();
+	const char *docroot = cfg->public_dir;
 
-	const char *docroot = paths_public_dir();
-
-	char ports[256];
+	char ports[MAAT_LISTEN_ADDR_CAP];
 	snprintf(ports, sizeof ports, "%s:%d", cfg->bind, cfg->port);
 
-	char threads[16];
+	char threads[MAAT_INT_STR_CAP];
 	snprintf(threads, sizeof threads, "%d", MAAT_HTTP_THREADS);
 
 	mg_init_library(0);
@@ -86,7 +71,7 @@ int http_serve(const struct config *cfg, struct db_pool *db) {
 		return -1;
 	}
 
-	mg_set_request_handler(ctx, "/api/v1/health", health_handler, NULL);
+	api_register(ctx, db);
 	mg_set_request_handler(ctx, "/", root_handler, (void *)docroot);
 
 	maat_install_signal_handler(SIGINT, on_signal);

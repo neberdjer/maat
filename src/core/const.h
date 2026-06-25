@@ -8,7 +8,6 @@
 #define MAAT_VERSION "0.1.0"
 #endif
 
-// path and filesystem
 #define MAAT_PATH_MAX 4096
 #define MAAT_DIR_MODE 0755
 #define MAAT_DATA_SUBDIR "data"
@@ -16,15 +15,20 @@
 #define MAAT_INDEX_FILE "views/index.html"
 #define MAAT_ENV_FILE_DEFAULT ".env"
 
-// io buffers
 #define MAAT_READ_CHUNK (64u * 1024)
 #define MAAT_BUF_MIN_CAP 256u
+#define MAAT_INT_STR_CAP 32
+#define MAAT_LISTEN_ADDR_CAP 256
+#define MAAT_REQ_BODY_CAP (MAAT_PATH_MAX + 64)
 
-// network and database
-#define MAAT_DEFAULT_BIND "0.0.0.0"
+#define MAAT_DEFAULT_BIND "127.0.0.1"
 #define MAAT_DEFAULT_PORT 8080
+#define MAAT_PORT_MAX 65535
 #define MAAT_HTTP_THREADS 16
 #define MAAT_DB_POOL_SIZE 8
 #define MAAT_DB_POOL_MAX 1024
+
+#define MAAT_AUDIO_EXTS \
+	{".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".flac", ".wav", NULL}
 
 #endif
