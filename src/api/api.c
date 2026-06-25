@@ -94,13 +94,18 @@ static int watch_dirs_add(struct mg_connection *conn, struct db_pool *db) {
 	char resolved[MAAT_PATH_MAX];
 	int rc = 0;
 
-	if (!root || !json_object_object_get_ex(root, "path", &path_obj)) {
-		rc = send_err(conn, 400, "path_required", "missing \"path\"");
+	if (!root || !json_object_object_get_ex(root, "path", &path_obj) ||
+		!json_object_is_type(path_obj, json_type_string)) {
+		rc = send_err(conn, 400, "path_required", "missing string \"path\"");
 	} else if (!scan_path_ok(json_object_get_string(path_obj), resolved, sizeof resolved)) {
 		rc = send_err(conn, 403, "path_not_allowed", "path not allowed");
 	} else {
 		long id = watch_dirs_insert(db, resolved);
-		if (id >= 0) pool_submit_scan(id, resolved, true);
+		if (id < 0) {
+			rc = send_err(conn, 500, "internal", "could not add watch dir");
+		} else {
+			pool_submit_scan(id, resolved, true);
+		}
 	}
 
 	json_object_put(root);

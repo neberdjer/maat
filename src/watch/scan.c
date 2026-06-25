@@ -13,6 +13,7 @@
 #include "vendor/sha256/sha256.h"
 
 #include <dirent.h>
+#include <json-c/json.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,7 +72,17 @@ bool scan_path_ok(const char *path, char *resolved, size_t cap) {
 	return ok;
 }
 
-void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recursive) {
+static bool known_unchanged(struct json_object *known, const char *source,
+							long size_bytes, long mtime) {
+	struct json_object *v;
+	if (!json_object_object_get_ex(known, source, &v)) return false;
+	char key[MAAT_INT_STR_CAP * 2];
+	snprintf(key, sizeof key, "%ld:%ld", size_bytes, mtime);
+	return strcmp(json_object_get_string(v), key) == 0;
+}
+
+static void scan_walk(struct db_pool *db, long watch_dir_id, struct json_object *known,
+					  const char *path, bool recursive, int depth) {
 	DIR *d = opendir(path);
 	if (!d) {
 		log_warn("scan: cannot open %s", path);
@@ -88,15 +99,18 @@ void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recu
 		}
 
 		struct stat st;
-		if (stat(full, &st) != 0) continue;
+		if (lstat(full, &st) != 0) continue;
+		if (S_ISLNK(st.st_mode)) continue;
 
 		if (S_ISDIR(st.st_mode)) {
-			if (recursive) scan_dir(db, watch_dir_id, full, recursive);
+			if (recursive && depth < MAAT_SCAN_MAX_DEPTH) {
+				scan_walk(db, watch_dir_id, known, full, recursive, depth + 1);
+			}
 			continue;
 		}
 		if (!S_ISREG(st.st_mode) || !is_audio(e->d_name)) continue;
 
-		if (episodes_unchanged(db, full, (long)st.st_size, (long)st.st_mtime)) continue;
+		if (known_unchanged(known, full, (long)st.st_size, (long)st.st_mtime)) continue;
 
 		char hex[SHA256_HEX_SIZE];
 		if (hash_file_sha256(full, hex) != 0) {
@@ -111,6 +125,12 @@ void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recu
 	}
 
 	closedir(d);
+}
+
+void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recursive) {
+	struct json_object *known = episodes_known(db, watch_dir_id);
+	scan_walk(db, watch_dir_id, known, path, recursive, 0);
+	json_object_put(known);
 }
 
 static void enqueue_one(long id, const char *path, bool recursive, void *ud) {

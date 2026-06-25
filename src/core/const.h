@@ -29,6 +29,7 @@
 #define MAAT_DB_POOL_MAX 1024
 #define MAAT_WORKERS 4
 #define MAAT_SCAN_INTERVAL_S 300
+#define MAAT_SCAN_MAX_DEPTH 64
 
 #define MAAT_AUDIO_EXTS \
 	{".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".flac", ".wav", NULL}

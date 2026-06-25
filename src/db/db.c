@@ -155,7 +155,8 @@ int db_exec_params(struct db_pool *p, const char *sql, int nparams, const char *
 	PGconn *c = db_acquire(p);
 	PGresult *r = PQexecParams(c, sql, nparams, NULL, params, NULL, NULL, 0);
 
-	int rc = PQresultStatus(r) == PGRES_COMMAND_OK ? atoi(PQcmdTuples(r)) : -1;
+	ExecStatusType st = PQresultStatus(r);
+	int rc = (st == PGRES_COMMAND_OK || st == PGRES_TUPLES_OK) ? atoi(PQcmdTuples(r)) : -1;
 	if (rc < 0) log_error("db exec failed: %s", PQerrorMessage(c));
 
 	PQclear(r);
