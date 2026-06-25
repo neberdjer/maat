@@ -11,6 +11,7 @@
 #include "db/episodes.h"
 #include "db/watch_dirs.h"
 #include "hash/hash.h"
+#include "pipeline/pool.h"
 #include "vendor/sha256/sha256.h"
 
 #include <dirent.h>
@@ -97,13 +98,16 @@ void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recu
 		}
 		if (!S_ISREG(st.st_mode) || !is_audio(e->d_name)) continue;
 
+		if (episodes_unchanged(db, full, (long)st.st_size, (long)st.st_mtime)) continue;
+
 		char hex[SHA256_HEX_SIZE];
 		if (hash_file_sha256(full, hex) != 0) {
 			log_warn("scan: cannot hash %s", full);
 			continue;
 		}
 
-		if (episodes_insert_pending(db, watch_dir_id, full, hex, e->d_name) == 1) {
+		if (episodes_insert_pending(db, watch_dir_id, full, hex, e->d_name,
+									(long)st.st_size, (long)st.st_mtime) == 1) {
 			log_info("new episode: %s", full);
 		}
 	}
@@ -111,10 +115,11 @@ void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recu
 	closedir(d);
 }
 
-static void scan_one(long id, const char *path, bool recursive, void *ud) {
-	scan_dir(ud, id, path, recursive);
+static void enqueue_one(long id, const char *path, bool recursive, void *ud) {
+	(void)ud;
+	pool_submit_scan(id, path, recursive);
 }
 
-void scan_all(struct db_pool *db) {
-	watch_dirs_each(db, scan_one, db);
+void scan_enqueue_all(struct db_pool *db) {
+	watch_dirs_each(db, enqueue_one, db);
 }

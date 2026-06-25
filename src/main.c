@@ -8,13 +8,15 @@
 
 #include "config/config.h"
 #include "config/dotenv.h"
+#include "config/settings.h"
 #include "core/const.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/util.h"
 #include "db/db.h"
 #include "http/server.h"
-#include "watch/scan.h"
+#include "pipeline/pool.h"
+#include "pipeline/scheduler.h"
 
 int main(void) {
 	const char *env_file = getenv("MAAT_ENV_FILE");
@@ -39,10 +41,14 @@ int main(void) {
 	if (db_migrate(db) != 0) die("database migration failed");
 	log_info("database ready");
 
-	scan_all(db);
+	int workers = (int)settings_get_int(db, "worker_count", MAAT_WORKERS);
+	if (pool_start(db, workers) != 0) die("could not start worker pool");
+	if (scheduler_start(db) != 0) die("could not start scan scheduler");
 
 	int rc = http_serve(db);
 
+	scheduler_stop();
+	pool_stop();
 	db_pool_close(db);
 	config_free();
 	return rc == 0 ? 0 : 1;

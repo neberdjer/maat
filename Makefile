@@ -48,6 +48,8 @@ MAAT_SRCS := \
 	src/db/watch_dirs.c \
 	src/hash/hash.c \
 	src/watch/scan.c \
+	src/pipeline/pool.c \
+	src/pipeline/scheduler.c \
 	src/api/api.c \
 	src/http/server.c
 

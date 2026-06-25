@@ -11,7 +11,7 @@ struct db_pool;
 
 bool scan_path_ok(const char *path, char *resolved, size_t cap);
 
-void scan_all(struct db_pool *db);
+void scan_enqueue_all(struct db_pool *db);
 void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recursive);
 
 #endif

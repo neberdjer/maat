@@ -8,6 +8,7 @@
 #include "core/const.h"
 #include "db/episodes.h"
 #include "db/watch_dirs.h"
+#include "pipeline/pool.h"
 #include "vendor/civetweb/civetweb.h"
 #include "watch/scan.h"
 
@@ -101,7 +102,7 @@ static int watch_dirs_add(struct mg_connection *conn, struct db_pool *db) {
 		rc = send_err(conn, 403, "path_not_allowed", "path not allowed");
 	} else {
 		long id = watch_dirs_insert(db, resolved);
-		if (id >= 0) scan_dir(db, id, resolved, true);
+		if (id >= 0) pool_submit_scan(id, resolved, true);
 	}
 
 	json_object_put(root);
