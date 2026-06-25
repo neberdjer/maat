@@ -14,6 +14,7 @@
 #define MAAT_PUBLIC_SUBDIR "public"
 #define MAAT_WORK_SUBDIR "work"
 #define MAAT_OUTPUT_SUBDIR "output"
+#define MAAT_CUTS_SUBDIR "cuts"
 #define MAAT_INDEX_FILE "views/index.html"
 #define MAAT_ENV_FILE_DEFAULT ".env"
 

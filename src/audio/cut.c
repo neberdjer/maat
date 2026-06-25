@@ -39,14 +39,29 @@ static int part_path(char *buf, size_t cap, const char *dir, size_t i, const cha
 	return snprintf(buf, cap, "%s/%zu.%s", dir, i, ext) >= (int)cap ? -1 : 0;
 }
 
-static bool span_at(struct json_object *removed, size_t i, double *a, double *b) {
+static bool span_at(struct json_object *removed, size_t i, long *id, double *a, double *b) {
 	struct json_object *seg = json_object_array_get_idx(removed, i);
-	struct json_object *s, *e;
+	struct json_object *idobj, *s, *e;
 	if (!json_object_object_get_ex(seg, "start_s", &s)) return false;
 	if (!json_object_object_get_ex(seg, "end_s", &e)) return false;
+	if (id) {
+		if (!json_object_object_get_ex(seg, "id", &idobj)) return false;
+		*id = json_object_get_int64(idobj);
+	}
 	*a = json_object_get_double(s);
 	*b = json_object_get_double(e);
 	return true;
+}
+
+static int extract_range(const char *ffmpeg, const char *src, double a, double b,
+						 const char *dst) {
+	char ss[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
+	snprintf(ss, sizeof ss, "%.3f", a);
+	snprintf(dur, sizeof dur, "%.3f", b - a);
+	const char *argv[] = {ffmpeg, "-nostdin", "-y", "-ss", ss, "-t",
+						  dur, "-i", src, "-c", "copy", dst,
+						  NULL};
+	return maat_run(argv);
 }
 
 static size_t build_keeps(struct json_object *removed, double duration, struct range **out) {
@@ -55,7 +70,7 @@ static size_t build_keeps(struct json_object *removed, double duration, struct r
 	size_t m = 0;
 	for (size_t i = 0; rem && i < nrem; i++) {
 		double a, b;
-		if (!span_at(removed, i, &a, &b)) continue;
+		if (!span_at(removed, i, NULL, &a, &b)) continue;
 		if (a < 0) a = 0;
 		if (b > duration) b = duration;
 		if (b > a) rem[m++] = (struct range){a, b};
@@ -115,16 +130,12 @@ static int cut_copy(const char *ffmpeg, const char *src, const char *out, const 
 
 	int rc = 0;
 	for (size_t i = 0; i < nk; i++) {
-		char part[MAAT_PATH_MAX], ss[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
+		char part[MAAT_PATH_MAX];
 		if (part_path(part, sizeof part, dir, i, ext) != 0) {
 			rc = -1;
 			break;
 		}
-		snprintf(ss, sizeof ss, "%.3f", keeps[i].a);
-		snprintf(dur, sizeof dur, "%.3f", keeps[i].b - keeps[i].a);
-		const char *argv[] = {ffmpeg, "-nostdin", "-y", "-ss", ss, "-t", dur,
-							  "-i", src, "-c", "copy", part, NULL};
-		if (maat_run(argv) != 0) {
+		if (extract_range(ffmpeg, src, keeps[i].a, keeps[i].b, part) != 0) {
 			rc = -1;
 			break;
 		}
@@ -158,7 +169,7 @@ static int cut_markers(const char *ffmpeg, const char *src, const char *out,
 	size_t n = json_object_array_length(removed);
 	for (size_t i = 0; i < n; i++) {
 		double a, b;
-		if (!span_at(removed, i, &a, &b)) continue;
+		if (!span_at(removed, i, NULL, &a, &b)) continue;
 		fprintf(f, "[CHAPTER]\nTIMEBASE=1/1000\nSTART=%ld\nEND=%ld\ntitle=%s\n", (long)(a * 1000),
 				(long)(b * 1000), MAAT_AD_CHAPTER_TITLE);
 	}
@@ -169,6 +180,35 @@ static int cut_markers(const char *ffmpeg, const char *src, const char *out,
 	int rc = maat_run(argv);
 	unlink(meta);
 	return rc;
+}
+
+static void archive_cuts(const char *ffmpeg, struct db_pool *db, long id, const char *src,
+						 struct json_object *removed, const char *ext) {
+	const struct config *cfg = config();
+	if (!cfg->cuts_dir) return;
+
+	char dir[MAAT_PATH_MAX];
+	if (snprintf(dir, sizeof dir, "%s/%ld", cfg->cuts_dir, id) >= (int)sizeof dir) return;
+	if (paths_mkdir_p(dir) != 0) {
+		log_warn("cut archive: cannot create %s", dir);
+		return;
+	}
+
+	size_t n = json_object_array_length(removed);
+	for (size_t i = 0; i < n; i++) {
+		long seg_id;
+		double a, b;
+		if (!span_at(removed, i, &seg_id, &a, &b)) continue;
+
+		char path[MAAT_PATH_MAX];
+		if (snprintf(path, sizeof path, "%s/%ld.%s", dir, seg_id, ext) >= (int)sizeof path) continue;
+
+		if (extract_range(ffmpeg, src, a, b, path) == 0) {
+			segments_set_cut_path(db, seg_id, path);
+		} else {
+			log_warn("cut archive: failed to extract segment %ld", seg_id);
+		}
+	}
 }
 
 static void cut_run(void *arg) {
@@ -234,6 +274,8 @@ static void cut_run(void *arg) {
 		episodes_set_error(db, id, "ffmpeg cut failed");
 		goto cleanup;
 	}
+
+	archive_cuts(ffmpeg, db, id, source, removed, ext);
 
 	double out_dur = 0;
 	for (size_t i = 0; i < nk; i++)

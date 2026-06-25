@@ -31,6 +31,12 @@ int segments_insert(struct db_pool *db, long episode_id, double start_s, double 
 		7, params);
 }
 
+int segments_set_cut_path(struct db_pool *db, long segment_id, const char *cut_path) {
+	char sid[MAAT_INT_STR_CAP];
+	const char *params[2] = {maat_ltoa(sid, sizeof sid, segment_id), cut_path};
+	return db_exec_ok(db, "UPDATE segments SET cut_path = $2 WHERE id = $1", 2, params);
+}
+
 struct json_object *segments_removed(struct db_pool *db, long episode_id) {
 	char eid[MAAT_INT_STR_CAP];
 	const char *params[1] = {maat_ltoa(eid, sizeof eid, episode_id)};
@@ -38,7 +44,7 @@ struct json_object *segments_removed(struct db_pool *db, long episode_id) {
 	PGconn *c = db_acquire(db);
 	PGresult *r = PQexecParams(
 		c,
-		"SELECT start_s, end_s FROM segments"
+		"SELECT id, start_s, end_s FROM segments"
 		" WHERE episode_id = $1 AND NOT false_positive AND action = 'removed'"
 		" ORDER BY start_s",
 		1, NULL, params, NULL, NULL, 0);

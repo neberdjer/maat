@@ -11,6 +11,7 @@ struct config {
 	char *bind;
 	char *data_dir;
 	char *public_dir;
+	char *cuts_dir;
 	char *allowed_roots;
 	int port;
 	int pool_size;

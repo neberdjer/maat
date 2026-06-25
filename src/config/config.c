@@ -30,6 +30,14 @@ const char *config_load(void) {
 	g_cfg.public_dir = env_dup("MAAT_PUBLIC_DIR", paths_default_public_dir());
 	g_cfg.allowed_roots = env_dup("MAAT_ALLOWED_ROOTS", NULL);
 
+	g_cfg.cuts_dir = env_dup("MAAT_CUTS_DIR", NULL);
+	if (!g_cfg.cuts_dir && g_cfg.data_dir) {
+		char buf[MAAT_PATH_MAX];
+		if (paths_join(buf, sizeof buf, g_cfg.data_dir, MAAT_CUTS_SUBDIR) == 0) {
+			g_cfg.cuts_dir = strdup(buf);
+		}
+	}
+
 	long n;
 	g_cfg.port = MAAT_DEFAULT_PORT;
 	if (maat_parse_long(getenv("MAAT_PORT"), &n) && n > 0 && n <= MAAT_PORT_MAX) {
@@ -61,6 +69,7 @@ void config_free(void) {
 	free(g_cfg.bind);
 	free(g_cfg.data_dir);
 	free(g_cfg.public_dir);
+	free(g_cfg.cuts_dir);
 	free(g_cfg.allowed_roots);
 	g_cfg = (struct config){0};
 }
