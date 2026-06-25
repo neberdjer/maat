@@ -59,6 +59,7 @@ MAAT_SRCS := \
 	src/llm/detect.c \
 	src/watch/scan.c \
 	src/transcribe/whisper.c \
+	src/audio/cut.c \
 	src/pipeline/pool.c \
 	src/pipeline/scheduler.c \
 	src/api/api.c \

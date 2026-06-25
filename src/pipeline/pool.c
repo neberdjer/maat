@@ -115,13 +115,19 @@ int pool_start(int workers) {
 		one_stop(&g_pools[POOL_GENERAL]);
 		return -1;
 	}
+	if (one_start(&g_pools[POOL_CUT], MAAT_CUT_WORKERS) != 0) {
+		one_stop(&g_pools[POOL_GPU]);
+		one_stop(&g_pools[POOL_GENERAL]);
+		return -1;
+	}
 
-	log_info("worker pool: %d general + %d transcribe", g_pools[POOL_GENERAL].nthreads,
-			 g_pools[POOL_GPU].nthreads);
+	log_info("worker pool: %d general + %d transcribe + %d cut", g_pools[POOL_GENERAL].nthreads,
+			 g_pools[POOL_GPU].nthreads, g_pools[POOL_CUT].nthreads);
 	return 0;
 }
 
 void pool_stop(void) {
+	one_stop(&g_pools[POOL_CUT]);
 	one_stop(&g_pools[POOL_GPU]);
 	one_stop(&g_pools[POOL_GENERAL]);
 }

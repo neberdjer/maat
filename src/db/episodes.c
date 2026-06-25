@@ -61,10 +61,44 @@ int episodes_claim_detect(struct db_pool *db, long id) {
 		1, params);
 }
 
+int episodes_claim_cut(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	return db_exec_params(
+		db,
+		"UPDATE episodes SET status = 'cutting', updated_at = now()"
+		" WHERE id = $1 AND status = 'processing'"
+		" AND EXISTS (SELECT 1 FROM segments s WHERE s.episode_id = $1)",
+		1, params);
+}
+
 char *episodes_source(struct db_pool *db, long id) {
 	char idb[MAAT_INT_STR_CAP];
 	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
 	return db_scalar(db, "SELECT source FROM episodes WHERE id = $1", 1, params);
+}
+
+double episodes_duration(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	char *v = db_scalar(db, "SELECT duration_s FROM episodes WHERE id = $1", 1, params);
+	double d = v ? atof(v) : 0;
+	free(v);
+	return d;
+}
+
+char *episodes_ad_mode(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	return db_scalar(
+		db,
+		"SELECT COALESCE(w.ad_mode, f.ad_mode,"
+		"   (SELECT value FROM settings WHERE key = 'ad_mode'), 'cut')"
+		" FROM episodes e"
+		" LEFT JOIN watch_dirs w ON w.id = e.watch_dir_id"
+		" LEFT JOIN feeds f ON f.id = e.feed_id"
+		" WHERE e.id = $1",
+		1, params);
 }
 
 int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s) {
@@ -76,6 +110,18 @@ int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s) {
 		"UPDATE episodes SET status = 'detecting', duration_s = $2, updated_at = now()"
 		" WHERE id = $1",
 		2, params);
+}
+
+int episodes_finish_cut(struct db_pool *db, long id, const char *output_path,
+						double out_duration_s) {
+	char idb[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
+	snprintf(dur, sizeof dur, "%.3f", out_duration_s);
+	const char *params[3] = {maat_ltoa(idb, sizeof idb, id), output_path, dur};
+	return db_exec_ok(
+		db,
+		"UPDATE episodes SET status = 'done', output_path = $2, out_duration_s = $3,"
+		" updated_at = now() WHERE id = $1",
+		3, params);
 }
 
 int episodes_set_done(struct db_pool *db, long id) {
@@ -105,6 +151,12 @@ int episodes_reset_stuck_detect(struct db_pool *db) {
 		"UPDATE episodes SET status = 'detecting', updated_at = now()"
 		" WHERE status = 'processing'"
 		" AND NOT EXISTS (SELECT 1 FROM segments s WHERE s.episode_id = episodes.id)",
+		0, NULL);
+}
+
+int episodes_reset_stuck_cut(struct db_pool *db) {
+	return db_exec_params(
+		db, "UPDATE episodes SET status = 'processing', updated_at = now() WHERE status = 'cutting'",
 		0, NULL);
 }
 

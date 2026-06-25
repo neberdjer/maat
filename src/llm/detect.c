@@ -3,6 +3,7 @@
 
 #include "detect.h"
 
+#include "audio/cut.h"
 #include "core/log.h"
 #include "db/episodes.h"
 #include "db/llm_profiles.h"
@@ -70,6 +71,7 @@ static void detect_run(void *arg) {
 	int written = write_spans(db, id, spans, nspans);
 	if (written > 0) {
 		log_info("detected %d ad segment(s) in episode %ld", written, id);
+		cut_submit(db, id);
 	} else {
 		episodes_set_done(db, id);
 		log_info("no ads in episode %ld", id);

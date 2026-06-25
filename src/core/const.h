@@ -13,6 +13,7 @@
 #define MAAT_DATA_SUBDIR "data"
 #define MAAT_PUBLIC_SUBDIR "public"
 #define MAAT_WORK_SUBDIR "work"
+#define MAAT_OUTPUT_SUBDIR "output"
 #define MAAT_INDEX_FILE "views/index.html"
 #define MAAT_ENV_FILE_DEFAULT ".env"
 
@@ -30,12 +31,15 @@
 #define MAAT_DB_POOL_MAX 1024
 #define MAAT_WORKERS 4
 #define MAAT_TRANSCRIBE_WORKERS 1
+#define MAAT_CUT_WORKERS 1
 #define MAAT_SCAN_INTERVAL_S 300
 #define MAAT_SCAN_MAX_DEPTH 64
 
 #define MAAT_WHISPER_BIN "whisper-cli"
 #define MAAT_FFMPEG_BIN "ffmpeg"
 #define MAAT_WHISPER_SAMPLE_RATE "16000"
+#define MAAT_CUT_METHOD "copy"
+#define MAAT_DEFAULT_AUDIO_EXT "mp3"
 
 #define MAAT_HTTP_TIMEOUT_S 300
 #define MAAT_HTTP_CONNECT_TIMEOUT_S 10

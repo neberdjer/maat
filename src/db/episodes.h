@@ -16,12 +16,17 @@ struct json_object *episodes_known(struct db_pool *db, long watch_dir_id);
 
 int episodes_claim(struct db_pool *db, long id);
 int episodes_claim_detect(struct db_pool *db, long id);
+int episodes_claim_cut(struct db_pool *db, long id);
 char *episodes_source(struct db_pool *db, long id);
+double episodes_duration(struct db_pool *db, long id);
+char *episodes_ad_mode(struct db_pool *db, long id);
 int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s);
+int episodes_finish_cut(struct db_pool *db, long id, const char *output_path, double out_duration_s);
 int episodes_set_done(struct db_pool *db, long id);
 int episodes_set_error(struct db_pool *db, long id, const char *msg);
 int episodes_reset_stuck(struct db_pool *db);
 int episodes_reset_stuck_detect(struct db_pool *db);
+int episodes_reset_stuck_cut(struct db_pool *db);
 int episodes_each_status(struct db_pool *db, const char *status, episode_id_fn fn, void *ud);
 
 struct json_object *episodes_list(struct db_pool *db);

@@ -7,6 +7,7 @@
 #include "core/util.h"
 #include "db/db.h"
 
+#include <json-c/json.h>
 #include <stdio.h>
 
 int segments_clear(struct db_pool *db, long episode_id) {
@@ -28,4 +29,23 @@ int segments_insert(struct db_pool *db, long episode_id, double start_s, double 
 		" (episode_id, original_start_s, original_end_s, start_s, end_s, confidence, reason)"
 		" VALUES ($1, $2, $3, $4, $5, $6, $7)",
 		7, params);
+}
+
+struct json_object *segments_removed(struct db_pool *db, long episode_id) {
+	char eid[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(eid, sizeof eid, episode_id)};
+
+	PGconn *c = db_acquire(db);
+	PGresult *r = PQexecParams(
+		c,
+		"SELECT start_s, end_s FROM segments"
+		" WHERE episode_id = $1 AND NOT false_positive AND action = 'removed'"
+		" ORDER BY start_s",
+		1, NULL, params, NULL, NULL, 0);
+
+	struct json_object *out =
+		PQresultStatus(r) == PGRES_TUPLES_OK ? db_rows_to_json(r) : json_object_new_array();
+	PQclear(r);
+	db_release(db, c);
+	return out;
 }

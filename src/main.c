@@ -5,6 +5,7 @@
 #include <signal.h>
 #include <stdlib.h>
 
+#include "audio/cut.h"
 #include "config/config.h"
 #include "config/dotenv.h"
 #include "config/settings.h"
@@ -48,6 +49,7 @@ int main(void) {
 	if (pool_start(workers) != 0) die("could not start worker pool");
 	transcribe_enqueue_pending(db);
 	detect_enqueue_pending(db);
+	cut_enqueue_pending(db);
 	if (scheduler_start(db) != 0) die("could not start scan scheduler");
 
 	int rc = http_serve(db);
