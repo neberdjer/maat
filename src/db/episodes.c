@@ -78,6 +78,13 @@ char *episodes_source(struct db_pool *db, long id) {
 	return db_scalar(db, "SELECT source FROM episodes WHERE id = $1", 1, params);
 }
 
+char *episodes_audio_path(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	return db_scalar(db, "SELECT COALESCE(output_path, source) FROM episodes WHERE id = $1", 1,
+					 params);
+}
+
 double episodes_duration(struct db_pool *db, long id) {
 	char idb[MAAT_INT_STR_CAP];
 	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};

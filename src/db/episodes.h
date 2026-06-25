@@ -18,6 +18,7 @@ int episodes_claim(struct db_pool *db, long id);
 int episodes_claim_detect(struct db_pool *db, long id);
 int episodes_claim_cut(struct db_pool *db, long id);
 char *episodes_source(struct db_pool *db, long id);
+char *episodes_audio_path(struct db_pool *db, long id);
 double episodes_duration(struct db_pool *db, long id);
 char *episodes_ad_mode(struct db_pool *db, long id);
 int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s);

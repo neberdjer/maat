@@ -63,6 +63,10 @@ MAAT_SRCS := \
 	src/pipeline/pool.c \
 	src/pipeline/scheduler.c \
 	src/api/api.c \
+	src/api/respond.c \
+	src/api/health.c \
+	src/api/episodes.c \
+	src/api/watch_dirs.c \
 	src/http/server.c
 
 MAAT_VENDOR_SRCS := \
