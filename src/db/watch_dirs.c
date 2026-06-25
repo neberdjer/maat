@@ -9,23 +9,16 @@
 #include <string.h>
 
 long watch_dirs_insert(struct db_pool *db, const char *path) {
-	PGconn *c = db_acquire(db);
-
 	const char *params[1] = {path};
-	PGresult *r = PQexecParams(
-		c,
+	char *id = db_scalar(
+		db,
 		"INSERT INTO watch_dirs (path) VALUES ($1)"
 		" ON CONFLICT (path) DO UPDATE SET path = EXCLUDED.path RETURNING id",
-		1, NULL, params, NULL, NULL, 0);
+		1, params);
 
-	long id = -1;
-	if (PQresultStatus(r) == PGRES_TUPLES_OK && PQntuples(r) == 1) {
-		id = atol(PQgetvalue(r, 0, 0));
-	}
-
-	PQclear(r);
-	db_release(db, c);
-	return id;
+	long out = id ? atol(id) : -1;
+	free(id);
+	return out;
 }
 
 int watch_dirs_each(struct db_pool *db, watch_dir_fn fn, void *ud) {

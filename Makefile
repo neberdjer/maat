@@ -26,6 +26,7 @@ PKG_LIBS   := $(shell $(PKG_CONFIG) --libs   $(PKGS_CORE))
 
 CFLAGS  ?= -O2 -g
 CFLAGS  := $(CFLAGS) -std=c17 $(WARN) $(HARDEN) \
+           -D_XOPEN_SOURCE=700 \
            -DMAAT_VERSION=\"$(VERSION)\" \
            -Isrc -MMD -MP \
            $(PKG_CFLAGS) -pthread

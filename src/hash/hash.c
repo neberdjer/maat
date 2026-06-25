@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 creations
 
-#define _XOPEN_SOURCE 700
-
 #include "hash.h"
 
 #include "core/const.h"

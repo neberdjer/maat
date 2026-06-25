@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 creations
 
-#define _XOPEN_SOURCE 700
-
 #include "util.h"
 
 #include "const.h"
@@ -52,6 +50,11 @@ bool maat_parse_long(const char *s, long *out) {
 	if (errno != 0 || end == s || *end != '\0') return false;
 	*out = n;
 	return true;
+}
+
+const char *maat_ltoa(char *buf, size_t cap, long v) {
+	snprintf(buf, cap, "%ld", v);
+	return buf;
 }
 
 int maat_resolve_in_path(const char *bin, char *out, size_t cap) {

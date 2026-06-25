@@ -13,6 +13,8 @@ const char *maat_basename(const char *path);
 
 bool maat_parse_long(const char *s, long *out);
 
+const char *maat_ltoa(char *buf, size_t cap, long v);
+
 bool maat_in_path(const char *bin);
 int maat_resolve_in_path(const char *bin, char *out, size_t cap);
 

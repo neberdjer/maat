@@ -4,51 +4,38 @@
 #include "episodes.h"
 
 #include "core/const.h"
+#include "core/util.h"
 #include "db/db.h"
 
-#include <stdio.h>
 #include <stdlib.h>
 
 int episodes_insert_pending(struct db_pool *db, long watch_dir_id, const char *source,
 							const char *sha256, const char *title, long size_bytes, long mtime) {
-	PGconn *c = db_acquire(db);
-
 	char wid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP];
-	snprintf(wid, sizeof wid, "%ld", watch_dir_id);
-	snprintf(sz, sizeof sz, "%ld", size_bytes);
-	snprintf(mt, sizeof mt, "%ld", mtime);
-	const char *params[6] = {wid, source, sha256, title, sz, mt};
+	const char *params[6] = {maat_ltoa(wid, sizeof wid, watch_dir_id), source, sha256,
+							 title, maat_ltoa(sz, sizeof sz, size_bytes),
+							 maat_ltoa(mt, sizeof mt, mtime)};
 
-	PGresult *r = PQexecParams(
-		c,
+	int rc = db_exec_params(
+		db,
 		"INSERT INTO episodes (watch_dir_id, source, sha256, title, size_bytes, mtime)"
 		" VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (sha256) DO NOTHING",
-		6, NULL, params, NULL, NULL, 0);
+		6, params);
 
-	int rc = -1;
-	if (PQresultStatus(r) == PGRES_COMMAND_OK) rc = atoi(PQcmdTuples(r)) > 0 ? 1 : 0;
-
-	PQclear(r);
-	db_release(db, c);
-	return rc;
+	return rc < 0 ? -1 : (rc > 0 ? 1 : 0);
 }
 
 bool episodes_unchanged(struct db_pool *db, const char *source, long size_bytes, long mtime) {
-	PGconn *c = db_acquire(db);
-
 	char sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP];
-	snprintf(sz, sizeof sz, "%ld", size_bytes);
-	snprintf(mt, sizeof mt, "%ld", mtime);
-	const char *params[3] = {source, sz, mt};
+	const char *params[3] = {source, maat_ltoa(sz, sizeof sz, size_bytes),
+							 maat_ltoa(mt, sizeof mt, mtime)};
 
-	PGresult *r = PQexecParams(
-		c, "SELECT 1 FROM episodes WHERE source = $1 AND size_bytes = $2 AND mtime = $3",
-		3, NULL, params, NULL, NULL, 0);
+	char *v = db_scalar(
+		db, "SELECT 1 FROM episodes WHERE source = $1 AND size_bytes = $2 AND mtime = $3",
+		3, params);
 
-	bool ok = PQresultStatus(r) == PGRES_TUPLES_OK && PQntuples(r) == 1;
-
-	PQclear(r);
-	db_release(db, c);
+	bool ok = v != NULL;
+	free(v);
 	return ok;
 }
 

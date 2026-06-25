@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 creations
 
-#define _XOPEN_SOURCE 700
-
 #include "db.h"
 
 #include "core/log.h"
@@ -151,6 +149,32 @@ struct json_object *db_rows_to_json(const PGresult *r) {
 	}
 
 	return arr;
+}
+
+int db_exec_params(struct db_pool *p, const char *sql, int nparams, const char *const *params) {
+	PGconn *c = db_acquire(p);
+	PGresult *r = PQexecParams(c, sql, nparams, NULL, params, NULL, NULL, 0);
+
+	int rc = PQresultStatus(r) == PGRES_COMMAND_OK ? atoi(PQcmdTuples(r)) : -1;
+	if (rc < 0) log_error("db exec failed: %s", PQerrorMessage(c));
+
+	PQclear(r);
+	db_release(p, c);
+	return rc;
+}
+
+char *db_scalar(struct db_pool *p, const char *sql, int nparams, const char *const *params) {
+	PGconn *c = db_acquire(p);
+	PGresult *r = PQexecParams(c, sql, nparams, NULL, params, NULL, NULL, 0);
+
+	char *out = NULL;
+	if (PQresultStatus(r) == PGRES_TUPLES_OK && PQntuples(r) >= 1 && !PQgetisnull(r, 0, 0)) {
+		out = strdup(PQgetvalue(r, 0, 0));
+	}
+
+	PQclear(r);
+	db_release(p, c);
+	return out;
 }
 
 struct json_object *db_query_rows(struct db_pool *p, const char *sql) {
