@@ -62,6 +62,7 @@ MAAT_SRCS := \
 	src/audio/cut.c \
 	src/pipeline/pool.c \
 	src/pipeline/scheduler.c \
+	src/rss/parse.c \
 	src/api/api.c \
 	src/api/respond.c \
 	src/api/health.c \
@@ -71,6 +72,7 @@ MAAT_SRCS := \
 
 MAAT_VENDOR_SRCS := \
 	src/vendor/sha256/sha256.c \
+	src/vendor/yxml/yxml.c \
 	src/vendor/civetweb/civetweb.c
 
 CIVET_CFLAGS := -std=c17 -w -pthread -DNO_SSL -DNO_CGI -DUSE_STACK_SIZE=102400
@@ -109,7 +111,7 @@ $(BUILDDIR)/src/vendor/civetweb/civetweb.o: src/vendor/civetweb/civetweb.c
 
 $(BUILDDIR)/src/vendor/%.o: src/vendor/%.c
 	@mkdir -p $(@D)
-	$(CC) $(filter-out $(VENDOR_WARN_FILTER),$(CFLAGS)) -c -o $@ $<
+	$(CC) $(filter-out $(VENDOR_WARN_FILTER),$(CFLAGS)) -Wno-unused-parameter -Isrc/vendor/yxml -c -o $@ $<
 
 $(BUILDDIR)/%.o: %.c
 	@mkdir -p $(@D)
@@ -165,7 +167,7 @@ $(SAN_BUILDDIR)/src/vendor/civetweb/civetweb.o: src/vendor/civetweb/civetweb.c
 
 $(SAN_BUILDDIR)/src/vendor/%.o: src/vendor/%.c
 	@mkdir -p $(@D)
-	$(CC) $(filter-out $(VENDOR_WARN_FILTER),$(SAN_CFLAGS)) $(SAN_FLAGS) -c -o $@ $<
+	$(CC) $(filter-out $(VENDOR_WARN_FILTER),$(SAN_CFLAGS)) -Wno-unused-parameter -Isrc/vendor/yxml $(SAN_FLAGS) -c -o $@ $<
 
 $(SAN_BUILDDIR)/src/%.o: src/%.c
 	@mkdir -p $(@D)

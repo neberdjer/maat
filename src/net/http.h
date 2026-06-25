@@ -11,4 +11,6 @@ struct maat_buf;
 int http_post(const char *url, const char *const *headers, size_t nheaders,
 			  const char *body, struct maat_buf *resp, long *status);
 
+int http_get(const char *url, struct maat_buf *resp, long *status);
+
 #endif
