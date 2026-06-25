@@ -26,8 +26,8 @@ static const char *reason(int status) {
 	}
 }
 
-static int send_text(struct mg_connection *conn, int status, const char *ctype, const char *body,
-					 size_t len) {
+int send_body(struct mg_connection *conn, int status, const char *ctype, const char *body,
+			  size_t len) {
 	mg_printf(conn,
 			  "HTTP/1.1 %d %s\r\n"
 			  "Content-Type: %s\r\n"
@@ -41,7 +41,7 @@ static int send_text(struct mg_connection *conn, int status, const char *ctype, 
 
 static int send_envelope(struct mg_connection *conn, int status, struct json_object *env) {
 	const char *body = json_object_to_json_string_ext(env, JSON_C_TO_STRING_PLAIN);
-	int rc = send_text(conn, status, "application/json", body, strlen(body));
+	int rc = send_body(conn, status, "application/json", body, strlen(body));
 	json_object_put(env);
 	return rc;
 }

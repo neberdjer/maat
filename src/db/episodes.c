@@ -41,6 +41,37 @@ long episodes_upsert(struct db_pool *db, long watch_dir_id, const char *source,
 	return out;
 }
 
+int episodes_feed_item_exists(struct db_pool *db, long feed_id, const char *guid) {
+	char fid[MAAT_INT_STR_CAP];
+	const char *params[2] = {maat_ltoa(fid, sizeof fid, feed_id), guid};
+	char *v = db_scalar(db, "SELECT 1 FROM episodes WHERE feed_id = $1 AND guid = $2", 2, params);
+	int exists = v != NULL;
+	free(v);
+	return exists;
+}
+
+long episodes_feed_insert(struct db_pool *db, long feed_id, const char *guid, const char *source,
+						  const char *sha256, const char *title, long size_bytes, long mtime) {
+	char fid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP];
+	const char *params[7] = {maat_ltoa(fid, sizeof fid, feed_id),
+							 guid,
+							 source,
+							 sha256,
+							 title,
+							 maat_ltoa(sz, sizeof sz, size_bytes),
+							 maat_ltoa(mt, sizeof mt, mtime)};
+
+	char *id = db_scalar(
+		db,
+		"INSERT INTO episodes (feed_id, guid, source, sha256, title, size_bytes, mtime)"
+		" VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (source) DO NOTHING RETURNING id",
+		7, params);
+
+	long out = id ? atol(id) : -1;
+	free(id);
+	return out;
+}
+
 int episodes_claim(struct db_pool *db, long id) {
 	char idb[MAAT_INT_STR_CAP];
 	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};

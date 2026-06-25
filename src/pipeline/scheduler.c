@@ -6,6 +6,7 @@
 #include "config/settings.h"
 #include "core/const.h"
 #include "core/log.h"
+#include "rss/feed.h"
 #include "watch/scan.h"
 
 #include <pthread.h>
@@ -27,6 +28,7 @@ static void *run(void *arg) {
 	while (!g_sched.stopping) {
 		pthread_mutex_unlock(&g_sched.lock);
 		scan_enqueue_all(g_sched.db);
+		feed_enqueue_all(g_sched.db);
 		pthread_mutex_lock(&g_sched.lock);
 		if (g_sched.stopping) break;
 

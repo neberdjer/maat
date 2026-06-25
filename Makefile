@@ -47,6 +47,7 @@ MAAT_SRCS := \
 	src/db/migrate.c \
 	src/db/episodes.c \
 	src/db/watch_dirs.c \
+	src/db/feeds.c \
 	src/db/transcripts.c \
 	src/db/segments.c \
 	src/db/llm_profiles.c \
@@ -63,11 +64,14 @@ MAAT_SRCS := \
 	src/pipeline/pool.c \
 	src/pipeline/scheduler.c \
 	src/rss/parse.c \
+	src/rss/feed.c \
+	src/rss/generate.c \
 	src/api/api.c \
 	src/api/respond.c \
 	src/api/health.c \
 	src/api/episodes.c \
 	src/api/watch_dirs.c \
+	src/api/feeds.c \
 	src/http/server.c
 
 MAAT_VENDOR_SRCS := \

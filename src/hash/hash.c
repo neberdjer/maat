@@ -38,3 +38,13 @@ done:
 	close(fd);
 	return rc;
 }
+
+void hash_sha256_hex(const void *data, size_t len, char *out) {
+	struct sha256_ctx ctx;
+	sha256_init(&ctx);
+	sha256_update(&ctx, data, len);
+
+	uint8_t digest[SHA256_DIGEST_SIZE];
+	sha256_final(&ctx, digest);
+	sha256_to_hex(digest, out);
+}
