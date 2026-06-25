@@ -4,17 +4,10 @@
 #ifndef MAAT_PIPELINE_JOB_H
 #define MAAT_PIPELINE_JOB_H
 
-#include <stdbool.h>
-
-enum job_type {
-	JOB_SCAN_DIR,
-};
-
 struct job {
-	enum job_type type;
-	long watch_dir_id;
-	char *path;
-	bool recursive;
+	void (*run)(void *arg);
+	void *arg;
+	void (*free_arg)(void *arg);
 	struct job *next;
 };
 

@@ -5,11 +5,10 @@
 
 #include "core/log.h"
 #include "pipeline/job.h"
-#include "watch/scan.h"
 
 #include <pthread.h>
+#include <stdbool.h>
 #include <stdlib.h>
-#include <string.h>
 
 static struct {
 	pthread_mutex_t lock;
@@ -20,11 +19,10 @@ static struct {
 	int nthreads;
 	bool stopping;
 	bool started;
-	struct db_pool *db;
 } g_pool;
 
 static void job_free(struct job *j) {
-	free(j->path);
+	if (j->free_arg) j->free_arg(j->arg);
 	free(j);
 }
 
@@ -37,14 +35,6 @@ static struct job *dequeue(void) {
 	return j;
 }
 
-static void dispatch(struct job *j) {
-	switch (j->type) {
-	case JOB_SCAN_DIR:
-		scan_dir(g_pool.db, j->watch_dir_id, j->path, j->recursive);
-		break;
-	}
-}
-
 static void *worker(void *arg) {
 	(void)arg;
 	pthread_mutex_lock(&g_pool.lock);
@@ -55,7 +45,7 @@ static void *worker(void *arg) {
 			continue;
 		}
 		pthread_mutex_unlock(&g_pool.lock);
-		dispatch(j);
+		j->run(j->arg);
 		job_free(j);
 		pthread_mutex_lock(&g_pool.lock);
 	}
@@ -63,10 +53,9 @@ static void *worker(void *arg) {
 	return NULL;
 }
 
-int pool_start(struct db_pool *db, int workers) {
+int pool_start(int workers) {
 	if (workers < 1) workers = 1;
 
-	g_pool.db = db;
 	g_pool.stopping = false;
 	g_pool.head = NULL;
 	g_pool.tail = NULL;
@@ -118,17 +107,15 @@ void pool_stop(void) {
 	pthread_cond_destroy(&g_pool.cond);
 }
 
-void pool_submit_scan(long watch_dir_id, const char *path, bool recursive) {
+void pool_submit(void (*run)(void *arg), void *arg, void (*free_arg)(void *arg)) {
 	struct job *j = calloc(1, sizeof *j);
-	if (!j) return;
-	j->type = JOB_SCAN_DIR;
-	j->watch_dir_id = watch_dir_id;
-	j->path = strdup(path);
-	j->recursive = recursive;
-	if (!j->path) {
-		free(j);
+	if (!j) {
+		if (free_arg) free_arg(arg);
 		return;
 	}
+	j->run = run;
+	j->arg = arg;
+	j->free_arg = free_arg;
 
 	pthread_mutex_lock(&g_pool.lock);
 	if (g_pool.tail) {

@@ -12,6 +12,7 @@
 #define MAAT_DIR_MODE 0755
 #define MAAT_DATA_SUBDIR "data"
 #define MAAT_PUBLIC_SUBDIR "public"
+#define MAAT_WORK_SUBDIR "work"
 #define MAAT_INDEX_FILE "views/index.html"
 #define MAAT_ENV_FILE_DEFAULT ".env"
 
@@ -30,6 +31,10 @@
 #define MAAT_WORKERS 4
 #define MAAT_SCAN_INTERVAL_S 300
 #define MAAT_SCAN_MAX_DEPTH 64
+
+#define MAAT_WHISPER_BIN "whisper-cli"
+#define MAAT_FFMPEG_BIN "ffmpeg"
+#define MAAT_WHISPER_SAMPLE_RATE "16000"
 
 #define MAAT_AUDIO_EXTS \
 	{".mp3", ".m4a", ".m4b", ".aac", ".ogg", ".opus", ".flac", ".wav", NULL}

@@ -18,6 +18,8 @@ const char *maat_ltoa(char *buf, size_t cap, long v);
 bool maat_in_path(const char *bin);
 int maat_resolve_in_path(const char *bin, char *out, size_t cap);
 
+int maat_run(const char *const argv[]);
+
 int maat_read_file(const char *path, size_t max_bytes, char **out, size_t *out_len);
 
 void maat_install_signal_handler(int sig, void (*handler)(int));

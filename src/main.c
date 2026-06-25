@@ -15,6 +15,7 @@
 #include "http/server.h"
 #include "pipeline/pool.h"
 #include "pipeline/scheduler.h"
+#include "transcribe/whisper.h"
 
 int main(void) {
 	const char *env_file = getenv("MAAT_ENV_FILE");
@@ -40,7 +41,8 @@ int main(void) {
 	log_info("database ready");
 
 	int workers = (int)settings_get_int(db, "worker_count", MAAT_WORKERS);
-	if (pool_start(db, workers) != 0) die("could not start worker pool");
+	if (pool_start(workers) != 0) die("could not start worker pool");
+	transcribe_enqueue_pending(db);
 	if (scheduler_start(db) != 0) die("could not start scan scheduler");
 
 	int rc = http_serve(db);

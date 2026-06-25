@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 int maat_xasprintf(char **out, const char *fmt, ...) {
@@ -90,6 +91,27 @@ int maat_resolve_in_path(const char *bin, char *out, size_t cap) {
 bool maat_in_path(const char *bin) {
 	char buf[MAAT_PATH_MAX];
 	return maat_resolve_in_path(bin, buf, sizeof buf) == 0;
+}
+
+int maat_run(const char *const argv[]) {
+	pid_t pid = fork();
+	if (pid < 0) return -1;
+	if (pid == 0) {
+		int dn = open("/dev/null", O_WRONLY | O_CLOEXEC);
+		if (dn >= 0) {
+			dup2(dn, STDOUT_FILENO);
+			dup2(dn, STDERR_FILENO);
+			if (dn > STDERR_FILENO) close(dn);
+		}
+		execvp(argv[0], (char *const *)argv);
+		_exit(127);
+	}
+
+	int status;
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR) return -1;
+	}
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
 int maat_read_file(const char *path, size_t max_bytes, char **out, size_t *out_len) {

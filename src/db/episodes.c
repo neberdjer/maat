@@ -11,20 +11,92 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int episodes_insert_pending(struct db_pool *db, long watch_dir_id, const char *source,
-							const char *sha256, const char *title, long size_bytes, long mtime) {
+long episodes_upsert(struct db_pool *db, long watch_dir_id, const char *source,
+					 const char *sha256, const char *title, long size_bytes, long mtime) {
 	char wid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP];
 	const char *params[6] = {maat_ltoa(wid, sizeof wid, watch_dir_id), source, sha256,
 							 title, maat_ltoa(sz, sizeof sz, size_bytes),
 							 maat_ltoa(mt, sizeof mt, mtime)};
 
-	int rc = db_exec_params(
+	char *id = db_scalar(
 		db,
 		"INSERT INTO episodes (watch_dir_id, source, sha256, title, size_bytes, mtime)"
-		" VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (sha256) DO NOTHING",
+		" VALUES ($1, $2, $3, $4, $5, $6)"
+		" ON CONFLICT (source) DO UPDATE SET"
+		"   sha256 = EXCLUDED.sha256,"
+		"   size_bytes = EXCLUDED.size_bytes,"
+		"   mtime = EXCLUDED.mtime,"
+		"   status = CASE WHEN episodes.sha256 IS DISTINCT FROM EXCLUDED.sha256"
+		"                 THEN 'pending' ELSE episodes.status END,"
+		"   error = CASE WHEN episodes.sha256 IS DISTINCT FROM EXCLUDED.sha256"
+		"                THEN NULL ELSE episodes.error END,"
+		"   duration_s = CASE WHEN episodes.sha256 IS DISTINCT FROM EXCLUDED.sha256"
+		"                     THEN NULL ELSE episodes.duration_s END,"
+		"   updated_at = now()"
+		" RETURNING CASE WHEN status = 'pending' THEN id ELSE 0 END",
 		6, params);
 
-	return rc < 0 ? -1 : (rc > 0 ? 1 : 0);
+	long out = id ? atol(id) : -1;
+	free(id);
+	return out;
+}
+
+int episodes_claim(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	return db_exec_params(
+		db,
+		"UPDATE episodes SET status = 'transcribing', updated_at = now()"
+		" WHERE id = $1 AND status = 'pending'",
+		1, params);
+}
+
+char *episodes_source(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	return db_scalar(db, "SELECT source FROM episodes WHERE id = $1", 1, params);
+}
+
+int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s) {
+	char idb[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
+	snprintf(dur, sizeof dur, "%.3f", duration_s);
+	const char *params[2] = {maat_ltoa(idb, sizeof idb, id), dur};
+	return db_exec_ok(
+		db,
+		"UPDATE episodes SET status = 'detecting', duration_s = $2, updated_at = now()"
+		" WHERE id = $1",
+		2, params);
+}
+
+int episodes_set_error(struct db_pool *db, long id, const char *msg) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[2] = {maat_ltoa(idb, sizeof idb, id), msg};
+	return db_exec_ok(
+		db, "UPDATE episodes SET status = 'error', error = $2, updated_at = now() WHERE id = $1", 2,
+		params);
+}
+
+int episodes_reset_stuck(struct db_pool *db) {
+	return db_exec_params(
+		db, "UPDATE episodes SET status = 'pending', updated_at = now() WHERE status = 'transcribing'",
+		0, NULL);
+}
+
+int episodes_each_pending(struct db_pool *db, episode_id_fn fn, void *ud) {
+	PGconn *c = db_acquire(db);
+	PGresult *r = PQexec(c, "SELECT id FROM episodes WHERE status = 'pending' ORDER BY id");
+
+	int rc = -1;
+	if (PQresultStatus(r) == PGRES_TUPLES_OK) {
+		int n = PQntuples(r);
+		for (int i = 0; i < n; i++)
+			fn(atol(PQgetvalue(r, i, 0)), ud);
+		rc = n;
+	}
+
+	PQclear(r);
+	db_release(db, c);
+	return rc;
 }
 
 struct json_object *episodes_known(struct db_pool *db, long watch_dir_id) {

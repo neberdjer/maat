@@ -4,13 +4,9 @@
 #ifndef MAAT_PIPELINE_POOL_H
 #define MAAT_PIPELINE_POOL_H
 
-#include <stdbool.h>
-
-struct db_pool;
-
-int pool_start(struct db_pool *db, int workers);
+int pool_start(int workers);
 void pool_stop(void);
 
-void pool_submit_scan(long watch_dir_id, const char *path, bool recursive);
+void pool_submit(void (*run)(void *arg), void *arg, void (*free_arg)(void *arg));
 
 #endif

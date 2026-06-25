@@ -10,6 +10,7 @@
 #include "db/watch_dirs.h"
 #include "hash/hash.h"
 #include "pipeline/pool.h"
+#include "transcribe/whisper.h"
 #include "vendor/sha256/sha256.h"
 
 #include <dirent.h>
@@ -118,9 +119,11 @@ static void scan_walk(struct db_pool *db, long watch_dir_id, struct json_object 
 			continue;
 		}
 
-		if (episodes_insert_pending(db, watch_dir_id, full, hex, e->d_name,
-									(long)st.st_size, (long)st.st_mtime) == 1) {
-			log_info("new episode: %s", full);
+		long id = episodes_upsert(db, watch_dir_id, full, hex, e->d_name,
+								  (long)st.st_size, (long)st.st_mtime);
+		if (id > 0) {
+			log_info("queued episode: %s", full);
+			transcribe_submit(db, id);
 		}
 	}
 
@@ -133,9 +136,40 @@ void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recu
 	json_object_put(known);
 }
 
+struct scan_job {
+	struct db_pool *db;
+	long watch_dir_id;
+	char *path;
+	bool recursive;
+};
+
+static void scan_job_run(void *arg) {
+	struct scan_job *j = arg;
+	scan_dir(j->db, j->watch_dir_id, j->path, j->recursive);
+}
+
+static void scan_job_free(void *arg) {
+	struct scan_job *j = arg;
+	free(j->path);
+	free(j);
+}
+
+void scan_submit(struct db_pool *db, long watch_dir_id, const char *path, bool recursive) {
+	struct scan_job *j = calloc(1, sizeof *j);
+	if (!j) return;
+	j->db = db;
+	j->watch_dir_id = watch_dir_id;
+	j->recursive = recursive;
+	j->path = strdup(path);
+	if (!j->path) {
+		free(j);
+		return;
+	}
+	pool_submit(scan_job_run, j, scan_job_free);
+}
+
 static void enqueue_one(long id, const char *path, bool recursive, void *ud) {
-	(void)ud;
-	pool_submit_scan(id, path, recursive);
+	scan_submit(ud, id, path, recursive);
 }
 
 void scan_enqueue_all(struct db_pool *db) {

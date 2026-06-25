@@ -164,6 +164,10 @@ int db_exec_params(struct db_pool *p, const char *sql, int nparams, const char *
 	return rc;
 }
 
+int db_exec_ok(struct db_pool *p, const char *sql, int nparams, const char *const *params) {
+	return db_exec_params(p, sql, nparams, params) >= 0 ? 0 : -1;
+}
+
 char *db_scalar(struct db_pool *p, const char *sql, int nparams, const char *const *params) {
 	PGconn *c = db_acquire(p);
 	PGresult *r = PQexecParams(c, sql, nparams, NULL, params, NULL, NULL, 0);

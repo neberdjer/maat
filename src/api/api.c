@@ -6,7 +6,6 @@
 #include "core/const.h"
 #include "db/episodes.h"
 #include "db/watch_dirs.h"
-#include "pipeline/pool.h"
 #include "vendor/civetweb/civetweb.h"
 #include "watch/scan.h"
 
@@ -104,7 +103,7 @@ static int watch_dirs_add(struct mg_connection *conn, struct db_pool *db) {
 		if (id < 0) {
 			rc = send_err(conn, 500, "internal", "could not add watch dir");
 		} else {
-			pool_submit_scan(id, resolved, true);
+			scan_submit(db, id, resolved, true);
 		}
 	}
 

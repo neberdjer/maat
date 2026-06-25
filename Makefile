@@ -47,8 +47,10 @@ MAAT_SRCS := \
 	src/db/migrate.c \
 	src/db/episodes.c \
 	src/db/watch_dirs.c \
+	src/db/transcripts.c \
 	src/hash/hash.c \
 	src/watch/scan.c \
+	src/transcribe/whisper.c \
 	src/pipeline/pool.c \
 	src/pipeline/scheduler.c \
 	src/api/api.c \
