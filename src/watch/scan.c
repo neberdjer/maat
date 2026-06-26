@@ -3,6 +3,7 @@
 
 #include "scan.h"
 
+#include "audio/probe.h"
 #include "config/config.h"
 #include "core/const.h"
 #include "core/log.h"
@@ -112,6 +113,11 @@ static void scan_walk(struct db_pool *db, long watch_dir_id, struct json_object 
 		if (!S_ISREG(st.st_mode) || !is_audio(e->d_name)) continue;
 
 		if (known_unchanged(known, full, (long)st.st_size, (long)st.st_mtime)) continue;
+
+		if (!probe_is_audio(full)) {
+			log_warn("scan: not audio content, skipping %s", full);
+			continue;
+		}
 
 		char hex[SHA256_HEX_SIZE];
 		if (hash_file_sha256(full, hex) != 0) {

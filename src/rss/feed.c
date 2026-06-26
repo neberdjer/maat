@@ -3,6 +3,7 @@
 
 #include "feed.h"
 
+#include "audio/probe.h"
 #include "config/config.h"
 #include "config/settings.h"
 #include "core/const.h"
@@ -59,6 +60,12 @@ static void ingest_item(struct db_pool *db, long feed_id, const char *dir,
 
 	if (http_get_file(item->url, path, NULL, allow_private) != 0) {
 		log_warn("feed: download failed for %s", item->url);
+		return;
+	}
+
+	if (!probe_is_audio(path)) {
+		log_warn("feed: downloaded file is not audio, discarding %s", item->url);
+		remove(path);
 		return;
 	}
 

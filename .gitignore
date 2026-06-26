@@ -12,3 +12,4 @@ vgcore.*
 .DS_Store
 result
 .env
+/smoke/

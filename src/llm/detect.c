@@ -21,14 +21,17 @@ struct detect_job {
 	long id;
 };
 
-static int write_spans(struct db_pool *db, long id, const struct ad_span *spans, size_t n) {
+static int write_spans(struct db_pool *db, long id, const struct ad_span *spans, size_t n,
+					   double duration) {
 	segments_clear(db, id);
 
 	int written = 0;
 	for (size_t i = 0; i < n; i++) {
-		if (spans[i].end <= spans[i].start) continue;
-		if (segments_insert(db, id, spans[i].start, spans[i].end, spans[i].confidence,
-							spans[i].reason) == 0)
+		double start = spans[i].start < 0 ? 0 : spans[i].start;
+		double end = spans[i].end;
+		if (duration > 0 && end > duration) end = duration;
+		if (end <= start) continue;
+		if (segments_insert(db, id, start, end, spans[i].confidence, spans[i].reason) == 0)
 			written++;
 	}
 	return written;
@@ -68,7 +71,7 @@ static void detect_run(void *arg) {
 		goto cleanup;
 	}
 
-	int written = write_spans(db, id, spans, nspans);
+	int written = write_spans(db, id, spans, nspans, episodes_duration(db, id));
 	if (written > 0) {
 		log_info("detected %d ad segment(s) in episode %ld", written, id);
 		cut_submit(db, id);
