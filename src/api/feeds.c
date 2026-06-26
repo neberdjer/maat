@@ -3,10 +3,10 @@
 
 #include "feeds.h"
 
+#include "api/auth.h"
 #include "api/respond.h"
 #include "config/settings.h"
 #include "core/const.h"
-#include "core/util.h"
 #include "db/feeds.h"
 #include "rss/feed.h"
 #include "rss/generate.h"
@@ -73,6 +73,7 @@ int feeds_handler(struct mg_connection *conn, void *cbdata) {
 	if (*tail == '/') tail++;
 
 	if (*tail == '\0') {
+		if (!auth_admin(conn)) return send_err(conn, 401, "unauthorized", "admin token required");
 		if (strcmp(ri->request_method, "POST") == 0) {
 			int rc = feeds_add(conn, db);
 			if (rc) return rc;
@@ -80,16 +81,12 @@ int feeds_handler(struct mg_connection *conn, void *cbdata) {
 		return send_rows(conn, feeds_list(db));
 	}
 
-	const char *slash = strchr(tail, '/');
-	size_t n = slash ? (size_t)(slash - tail) : 0;
-	char idbuf[MAAT_INT_STR_CAP];
 	long id;
-	if (n == 0 || n >= sizeof idbuf) return send_err(conn, 404, "not_found", "unknown feed route");
-	memcpy(idbuf, tail, n);
-	idbuf[n] = '\0';
-	if (!maat_parse_long(idbuf, &id)) return send_err(conn, 404, "not_found", "unknown feed route");
+	const char *sub;
+	if (!api_path_id_sub(tail, &id, &sub) || strcmp(sub, "rss") != 0)
+		return send_err(conn, 404, "not_found", "unknown feed route");
 
-	const char *sub = slash + 1;
-	if (strcmp(sub, "rss") == 0) return serve_rss(conn, db, id);
-	return send_err(conn, 404, "not_found", "unknown feed route");
+	if (!auth_feed(conn, db, id, feeds_token_ok))
+		return send_err(conn, 401, "unauthorized", "feed token required");
+	return serve_rss(conn, db, id);
 }

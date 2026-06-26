@@ -13,6 +13,12 @@
 
 static struct config g_cfg;
 
+static bool bind_is_loopback(const char *bind) {
+	if (!bind) return false;
+	return strncmp(bind, "127.", 4) == 0 || strcmp(bind, "::1") == 0 ||
+		   strcmp(bind, "localhost") == 0;
+}
+
 static char *env_dup(const char *name, const char *fallback) {
 	const char *v = getenv(name);
 	if (!v || !v[0]) v = fallback;
@@ -29,6 +35,7 @@ const char *config_load(void) {
 	g_cfg.data_dir = env_dup("MAAT_DATA_DIR", paths_default_data_dir());
 	g_cfg.public_dir = env_dup("MAAT_PUBLIC_DIR", paths_default_public_dir());
 	g_cfg.allowed_roots = env_dup("MAAT_ALLOWED_ROOTS", NULL);
+	g_cfg.api_token = env_dup("MAAT_API_TOKEN", NULL);
 
 	g_cfg.cuts_dir = env_dup("MAAT_CUTS_DIR", NULL);
 	if (!g_cfg.cuts_dir && g_cfg.data_dir) {
@@ -57,6 +64,9 @@ const char *config_load(void) {
 	if (!g_cfg.bind || !g_cfg.data_dir || !g_cfg.public_dir) {
 		return "out of memory loading configuration";
 	}
+	if (!bind_is_loopback(g_cfg.bind) && (!g_cfg.api_token || !g_cfg.api_token[0])) {
+		return "MAAT_API_TOKEN is required when MAAT_BIND is not a loopback address";
+	}
 	return NULL;
 }
 
@@ -71,5 +81,6 @@ void config_free(void) {
 	free(g_cfg.public_dir);
 	free(g_cfg.cuts_dir);
 	free(g_cfg.allowed_roots);
+	free(g_cfg.api_token);
 	g_cfg = (struct config){0};
 }

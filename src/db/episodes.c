@@ -50,6 +50,18 @@ int episodes_feed_item_exists(struct db_pool *db, long feed_id, const char *guid
 	return exists;
 }
 
+int episodes_feed_token_ok(struct db_pool *db, long episode_id, const char *token) {
+	char eid[MAAT_INT_STR_CAP];
+	const char *params[2] = {maat_ltoa(eid, sizeof eid, episode_id), token};
+	char *v = db_scalar(db,
+						"SELECT 1 FROM episodes e JOIN feeds f ON f.id = e.feed_id"
+						" WHERE e.id = $1 AND f.token = $2",
+						2, params);
+	int ok = v != NULL;
+	free(v);
+	return ok;
+}
+
 long episodes_feed_insert(struct db_pool *db, long feed_id, const char *guid, const char *source,
 						  const char *sha256, const char *title, long size_bytes, long mtime) {
 	char fid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP];

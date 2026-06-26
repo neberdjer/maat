@@ -3,9 +3,8 @@
 
 #include "episodes.h"
 
+#include "api/auth.h"
 #include "api/respond.h"
-#include "core/const.h"
-#include "core/util.h"
 #include "db/episodes.h"
 #include "vendor/civetweb/civetweb.h"
 
@@ -24,18 +23,17 @@ int episodes_handler(struct mg_connection *conn, void *cbdata) {
 	struct db_pool *db = cbdata;
 	const char *tail = mg_get_request_info(conn)->local_uri + (sizeof ROUTE_EPISODES - 1);
 	if (*tail == '/') tail++;
-	if (*tail == '\0') return send_rows(conn, episodes_list(db));
+	if (*tail == '\0') {
+		if (!auth_admin(conn)) return send_err(conn, 401, "unauthorized", "admin token required");
+		return send_rows(conn, episodes_list(db));
+	}
 
-	const char *slash = strchr(tail, '/');
-	size_t n = slash ? (size_t)(slash - tail) : 0;
-	char idbuf[MAAT_INT_STR_CAP];
 	long id;
-	if (n == 0 || n >= sizeof idbuf) return send_err(conn, 404, "not_found", "unknown episode route");
-	memcpy(idbuf, tail, n);
-	idbuf[n] = '\0';
-	if (!maat_parse_long(idbuf, &id)) return send_err(conn, 404, "not_found", "unknown episode route");
+	const char *sub;
+	if (!api_path_id_sub(tail, &id, &sub) || strcmp(sub, "audio") != 0)
+		return send_err(conn, 404, "not_found", "unknown episode route");
 
-	const char *sub = slash + 1;
-	if (strcmp(sub, "audio") == 0) return serve_audio(conn, db, id);
-	return send_err(conn, 404, "not_found", "unknown episode route");
+	if (!auth_feed(conn, db, id, episodes_feed_token_ok))
+		return send_err(conn, 401, "unauthorized", "feed token required");
+	return serve_audio(conn, db, id);
 }

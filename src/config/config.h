@@ -13,6 +13,7 @@ struct config {
 	char *public_dir;
 	char *cuts_dir;
 	char *allowed_roots;
+	char *api_token;
 	int port;
 	int pool_size;
 	bool debug;

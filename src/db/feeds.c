@@ -3,6 +3,8 @@
 
 #include "feeds.h"
 
+#include "core/const.h"
+#include "core/util.h"
 #include "db/db.h"
 
 #include <stdlib.h>
@@ -37,7 +39,17 @@ int feeds_each(struct db_pool *db, feed_fn fn, void *ud) {
 	return rc;
 }
 
+int feeds_token_ok(struct db_pool *db, long feed_id, const char *token) {
+	char fid[MAAT_INT_STR_CAP];
+	const char *params[2] = {maat_ltoa(fid, sizeof fid, feed_id), token};
+	char *v = db_scalar(db, "SELECT 1 FROM feeds WHERE id = $1 AND token = $2", 2, params);
+	int ok = v != NULL;
+	free(v);
+	return ok;
+}
+
 struct json_object *feeds_list(struct db_pool *db) {
 	return db_query_rows(
-		db, "SELECT id, source_url, title, ad_mode, llm_profile, added_at FROM feeds ORDER BY id");
+		db,
+		"SELECT id, source_url, title, ad_mode, llm_profile, token, added_at FROM feeds ORDER BY id");
 }

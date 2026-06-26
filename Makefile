@@ -67,6 +67,7 @@ MAAT_SRCS := \
 	src/rss/feed.c \
 	src/rss/generate.c \
 	src/api/api.c \
+	src/api/auth.c \
 	src/api/respond.c \
 	src/api/health.c \
 	src/api/episodes.c \

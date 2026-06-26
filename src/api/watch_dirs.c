@@ -3,6 +3,7 @@
 
 #include "watch_dirs.h"
 
+#include "api/auth.h"
 #include "api/respond.h"
 #include "core/const.h"
 #include "db/watch_dirs.h"
@@ -44,6 +45,8 @@ static int watch_dirs_add(struct mg_connection *conn, struct db_pool *db) {
 int watch_dirs_handler(struct mg_connection *conn, void *cbdata) {
 	struct db_pool *db = cbdata;
 	const struct mg_request_info *ri = mg_get_request_info(conn);
+
+	if (!auth_admin(conn)) return send_err(conn, 401, "unauthorized", "admin token required");
 
 	if (strcmp(ri->request_method, "POST") == 0) {
 		int rc = watch_dirs_add(conn, db);

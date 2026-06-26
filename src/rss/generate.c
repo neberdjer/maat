@@ -34,11 +34,18 @@ char *rss_generate(struct db_pool *db, long feed_id, const char *base_url) {
 	char fid[MAAT_INT_STR_CAP];
 	const char *params[1] = {maat_ltoa(fid, sizeof fid, feed_id)};
 
-	char *title = db_scalar(db, "SELECT COALESCE(title, source_url) FROM feeds WHERE id = $1", 1,
-							params);
-	if (!title) return NULL;
-
 	PGconn *c = db_acquire(db);
+	PGresult *fr = PQexecParams(
+		c, "SELECT COALESCE(title, source_url), token FROM feeds WHERE id = $1", 1, NULL, params,
+		NULL, NULL, 0);
+	if (PQresultStatus(fr) != PGRES_TUPLES_OK || PQntuples(fr) == 0) {
+		PQclear(fr);
+		db_release(db, c);
+		return NULL;
+	}
+	const char *title = PQgetvalue(fr, 0, 0);
+	const char *token = PQgetvalue(fr, 0, 1);
+
 	PGresult *r = PQexecParams(
 		c,
 		"SELECT id, COALESCE(title, ''), COALESCE(guid, '') FROM episodes"
@@ -64,7 +71,9 @@ char *rss_generate(struct db_pool *db, long feed_id, const char *base_url) {
 			xml_escape(&b, eguid[0] ? eguid : eid);
 			maat_buf_puts(&b, "</guid><enclosure url=\"");
 			xml_escape(&b, base_url);
-			maat_buf_printf(&b, "/api/v1/episodes/%s/audio\" type=\"audio/mpeg\"/></item>\n", eid);
+			maat_buf_printf(&b, "/api/v1/episodes/%s/audio?token=", eid);
+			xml_escape(&b, token);
+			maat_buf_puts(&b, "\" type=\"audio/mpeg\"/></item>\n");
 		}
 	}
 
@@ -72,7 +81,7 @@ char *rss_generate(struct db_pool *db, long feed_id, const char *base_url) {
 	maat_buf_putc(&b, '\0');
 
 	PQclear(r);
+	PQclear(fr);
 	db_release(db, c);
-	free(title);
 	return b.data;
 }

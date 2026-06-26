@@ -3,11 +3,25 @@
 
 #include "respond.h"
 
+#include "core/const.h"
+#include "core/util.h"
 #include "vendor/civetweb/civetweb.h"
 
 #include <json-c/json.h>
 #include <stdbool.h>
 #include <string.h>
+
+bool api_path_id_sub(const char *tail, long *id, const char **sub) {
+	const char *slash = strchr(tail, '/');
+	size_t n = slash ? (size_t)(slash - tail) : 0;
+	char idbuf[MAAT_INT_STR_CAP];
+	if (n == 0 || n >= sizeof idbuf) return false;
+	memcpy(idbuf, tail, n);
+	idbuf[n] = '\0';
+	if (!maat_parse_long(idbuf, id)) return false;
+	*sub = slash + 1;
+	return true;
+}
 
 static const char *reason(int status) {
 	switch (status) {
@@ -15,6 +29,8 @@ static const char *reason(int status) {
 		return "OK";
 	case 400:
 		return "Bad Request";
+	case 401:
+		return "Unauthorized";
 	case 403:
 		return "Forbidden";
 	case 404:
