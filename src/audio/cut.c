@@ -3,14 +3,17 @@
 
 #include "cut.h"
 
+#include "audio/probe.h"
 #include "config/config.h"
 #include "config/settings.h"
 #include "core/const.h"
+#include "core/json.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/util.h"
 #include "db/episodes.h"
 #include "db/segments.h"
+#include "db/transcripts.h"
 #include "pipeline/pool.h"
 
 #include <json-c/json.h>
@@ -41,15 +44,8 @@ static int part_path(char *buf, size_t cap, const char *dir, size_t i, const cha
 
 static bool span_at(struct json_object *removed, size_t i, long *id, double *a, double *b) {
 	struct json_object *seg = json_object_array_get_idx(removed, i);
-	struct json_object *idobj, *s, *e;
-	if (!json_object_object_get_ex(seg, "start_s", &s)) return false;
-	if (!json_object_object_get_ex(seg, "end_s", &e)) return false;
-	if (id) {
-		if (!json_object_object_get_ex(seg, "id", &idobj)) return false;
-		*id = json_object_get_int64(idobj);
-	}
-	*a = json_object_get_double(s);
-	*b = json_object_get_double(e);
+	if (!json_get_double(seg, "start_s", a) || !json_get_double(seg, "end_s", b)) return false;
+	if (id && !json_get_int64(seg, "id", id)) return false;
 	return true;
 }
 
@@ -100,7 +96,7 @@ static size_t build_keeps(struct json_object *removed, double duration, struct r
 }
 
 static int cut_reencode(const char *ffmpeg, const char *src, const char *out,
-						const struct range *keeps, size_t nk) {
+						const struct range *keeps, size_t nk, long bitrate) {
 	struct maat_buf g = {0};
 	for (size_t i = 0; i < nk; i++) {
 		maat_buf_printf(&g, "[0:a]atrim=start=%.3f:end=%.3f,asetpts=PTS-STARTPTS[k%zu];", keeps[i].a,
@@ -111,8 +107,26 @@ static int cut_reencode(const char *ffmpeg, const char *src, const char *out,
 	maat_buf_printf(&g, "concat=n=%zu:v=0:a=1[out]", nk);
 	maat_buf_putc(&g, '\0');
 
-	const char *argv[] = {ffmpeg, "-nostdin", "-y", "-i", src,
-						  "-filter_complex", g.data, "-map", "[out]", out, NULL};
+	char bstr[MAAT_INT_STR_CAP];
+	const char *argv[16];
+	size_t n = 0;
+	argv[n++] = ffmpeg;
+	argv[n++] = "-nostdin";
+	argv[n++] = "-y";
+	argv[n++] = "-i";
+	argv[n++] = src;
+	argv[n++] = "-filter_complex";
+	argv[n++] = g.data;
+	argv[n++] = "-map";
+	argv[n++] = "[out]";
+	if (bitrate > 0) {
+		snprintf(bstr, sizeof bstr, "%ld", bitrate);
+		argv[n++] = "-b:a";
+		argv[n++] = bstr;
+	}
+	argv[n++] = out;
+	argv[n] = NULL;
+
 	int rc = maat_run(argv);
 	maat_buf_free(&g);
 	return rc;
@@ -211,6 +225,53 @@ static void archive_cuts(const char *ffmpeg, struct db_pool *db, long id, const 
 	}
 }
 
+static void save_after_transcript(struct db_pool *db, long id, const struct range *keeps,
+								  size_t nk) {
+	struct json_object *before = transcripts_segments(db, id, "before");
+	if (!before || !json_object_is_type(before, json_type_array)) {
+		json_object_put(before);
+		return;
+	}
+
+	struct json_object *after = json_object_new_array();
+	struct maat_buf text = {0};
+
+	size_t nseg = json_object_array_length(before);
+	for (size_t s = 0; s < nseg; s++) {
+		struct json_object *seg = json_object_array_get_idx(before, s);
+		double bs, be;
+		if (!json_get_double(seg, "start_s", &bs) || !json_get_double(seg, "end_s", &be)) continue;
+		double mid = (bs + be) / 2.0;
+		const char *t = json_get_string(seg, "text");
+		if (!t) t = "";
+
+		double pref = 0, os = 0, oe = 0;
+		bool kept = false;
+		for (size_t i = 0; i < nk; i++) {
+			if (mid >= keeps[i].a && mid < keeps[i].b) {
+				double cs = bs < keeps[i].a ? keeps[i].a : bs;
+				double ce = be > keeps[i].b ? keeps[i].b : be;
+				os = pref + (cs - keeps[i].a);
+				oe = pref + (ce - keeps[i].a);
+				kept = true;
+				break;
+			}
+			pref += keeps[i].b - keeps[i].a;
+		}
+		if (!kept) continue;
+
+		transcripts_seg_append(after, &text, os, oe, t);
+	}
+	maat_buf_putc(&text, '\0');
+
+	transcripts_save(db, id, "after", text.data ? text.data : "",
+					 json_object_to_json_string_ext(after, JSON_C_TO_STRING_PLAIN));
+
+	maat_buf_free(&text);
+	json_object_put(after);
+	json_object_put(before);
+}
+
 static void cut_run(void *arg) {
 	struct cut_job *j = arg;
 	struct db_pool *db = j->db;
@@ -256,6 +317,8 @@ static void cut_run(void *arg) {
 			episodes_set_error(db, id, "ffmpeg markers failed");
 			goto cleanup;
 		}
+		struct range full = {0, duration};
+		save_after_transcript(db, id, &full, 1);
 		episodes_finish_cut(db, id, out, duration);
 		log_info("marked %zu ad chapter(s) in episode %ld", nrem, id);
 		goto cleanup;
@@ -268,14 +331,22 @@ static void cut_run(void *arg) {
 		goto cleanup;
 	}
 
-	int rc = (method && strcmp(method, "copy") == 0) ? cut_copy(ffmpeg, source, out, keeps, nk, ext)
-													 : cut_reencode(ffmpeg, source, out, keeps, nk);
+	int rc;
+	if (method && strcmp(method, "copy") == 0) {
+		rc = cut_copy(ffmpeg, source, out, keeps, nk, ext);
+	} else {
+		char *ffprobe = settings_get(db, "ffprobe_bin", MAAT_FFPROBE_BIN);
+		long bitrate = probe_bitrate(ffprobe, source);
+		free(ffprobe);
+		rc = cut_reencode(ffmpeg, source, out, keeps, nk, bitrate);
+	}
 	if (rc != 0) {
 		episodes_set_error(db, id, "ffmpeg cut failed");
 		goto cleanup;
 	}
 
 	archive_cuts(ffmpeg, db, id, source, removed, ext);
+	save_after_transcript(db, id, keeps, nk);
 
 	double out_dur = 0;
 	for (size_t i = 0; i < nk; i++)

@@ -10,12 +10,14 @@ struct json_object;
 typedef void (*episode_id_fn)(long id, void *ud);
 
 long episodes_upsert(struct db_pool *db, long watch_dir_id, const char *source,
-					 const char *sha256, const char *title, long size_bytes, long mtime);
+					 const char *sha256, const char *title, long size_bytes, long mtime,
+					 double duration_s);
 
 struct json_object *episodes_known_guids(struct db_pool *db, long feed_id);
 char *episodes_feed_token(struct db_pool *db, long episode_id);
 long episodes_feed_insert(struct db_pool *db, long feed_id, const char *guid, const char *source,
-						  const char *sha256, const char *title, long size_bytes, long mtime);
+						  const char *sha256, const char *title, long size_bytes, long mtime,
+						  double duration_s);
 
 struct json_object *episodes_known(struct db_pool *db, long watch_dir_id);
 struct json_object *episodes_get(struct db_pool *db, long id);

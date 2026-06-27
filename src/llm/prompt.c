@@ -3,6 +3,7 @@
 
 #include "prompt.h"
 
+#include "core/json.h"
 #include "core/util.h"
 
 #include <json-c/json.h>
@@ -40,14 +41,10 @@ char *prompt_build_user(struct json_object *segments) {
 															  : 0;
 	for (size_t i = 0; i < n; i++) {
 		struct json_object *seg = json_object_array_get_idx(segments, i);
-		struct json_object *start, *end, *text;
-		if (!json_object_object_get_ex(seg, "start_s", &start)) continue;
-		if (!json_object_object_get_ex(seg, "end_s", &end)) continue;
-		const char *t = json_object_object_get_ex(seg, "text", &text)
-							? json_object_get_string(text)
-							: "";
-		maat_buf_printf(&b, "[%.1f-%.1f] %s\n", json_object_get_double(start),
-						json_object_get_double(end), t);
+		double start, end;
+		if (!json_get_double(seg, "start_s", &start) || !json_get_double(seg, "end_s", &end)) continue;
+		const char *t = json_get_string(seg, "text");
+		maat_buf_printf(&b, "[%.1f-%.1f] %s\n", start, end, t ? t : "");
 	}
 	maat_buf_putc(&b, '\0');
 	return b.data ? b.data : strdup("");
@@ -104,18 +101,11 @@ int prompt_parse(const char *text, struct ad_span **out, size_t *count) {
 	size_t m = 0;
 	for (size_t i = 0; spans && i < n; i++) {
 		struct json_object *s = json_object_array_get_idx(arr, i);
-		struct json_object *start, *end, *conf, *reason;
-		if (!json_object_object_get_ex(s, "start", &start)) continue;
-		if (!json_object_object_get_ex(s, "end", &end)) continue;
-
-		spans[m].start = json_object_get_double(start);
-		spans[m].end = json_object_get_double(end);
-		spans[m].confidence = json_object_object_get_ex(s, "confidence", &conf)
-								  ? json_object_get_double(conf)
-								  : 0;
-		const char *rs = json_object_object_get_ex(s, "reason", &reason)
-							 ? json_object_get_string(reason)
-							 : NULL;
+		double cf;
+		if (!json_get_double(s, "start", &spans[m].start)) continue;
+		if (!json_get_double(s, "end", &spans[m].end)) continue;
+		spans[m].confidence = json_get_double(s, "confidence", &cf) ? cf : 0;
+		const char *rs = json_get_string(s, "reason");
 		spans[m].reason = rs ? strdup(rs) : NULL;
 		m++;
 	}

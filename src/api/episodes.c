@@ -7,6 +7,7 @@
 #include "api/respond.h"
 #include "audio/cut.h"
 #include "core/const.h"
+#include "core/json.h"
 #include "core/util.h"
 #include "db/episodes.h"
 #include "db/segments.h"
@@ -71,26 +72,23 @@ static int edit_segment(struct mg_connection *conn, struct db_pool *db, long ep_
 
 	const char *fp = NULL, *start = NULL, *end = NULL, *action = NULL;
 	char startbuf[MAAT_INT_STR_CAP], endbuf[MAAT_INT_STR_CAP];
-	struct json_object *v;
+	double d;
+	bool fpv;
 	int rc = 0;
 
-	if (json_object_object_get_ex(root, "false_positive", &v) &&
-		json_object_is_type(v, json_type_boolean))
-		fp = json_object_get_boolean(v) ? "true" : "false";
-	if (json_object_object_get_ex(root, "start_s", &v) && json_object_is_type(v, json_type_double)) {
-		snprintf(startbuf, sizeof startbuf, "%.3f", json_object_get_double(v));
+	if (json_get_bool(root, "false_positive", &fpv)) fp = fpv ? "true" : "false";
+	if (json_get_double(root, "start_s", &d)) {
+		snprintf(startbuf, sizeof startbuf, "%.3f", d);
 		start = startbuf;
 	}
-	if (json_object_object_get_ex(root, "end_s", &v) && json_object_is_type(v, json_type_double)) {
-		snprintf(endbuf, sizeof endbuf, "%.3f", json_object_get_double(v));
+	if (json_get_double(root, "end_s", &d)) {
+		snprintf(endbuf, sizeof endbuf, "%.3f", d);
 		end = endbuf;
 	}
-	if (json_object_object_get_ex(root, "action", &v) && json_object_is_type(v, json_type_string)) {
-		action = json_object_get_string(v);
-		if (strcmp(action, "removed") != 0 && strcmp(action, "kept") != 0 &&
-			strcmp(action, "marker") != 0)
-			rc = send_err(conn, 400, "bad_action", "action must be removed, kept or marker");
-	}
+	action = json_get_string(root, "action");
+	if (action && strcmp(action, "removed") != 0 && strcmp(action, "kept") != 0 &&
+		strcmp(action, "marker") != 0)
+		rc = send_err(conn, 400, "bad_action", "action must be removed, kept or marker");
 
 	if (!rc) {
 		int n = segments_update(db, seg_id, ep_id, fp, start, end, action);

@@ -41,6 +41,7 @@
 
 #define MAAT_WHISPER_BIN "whisper-cli"
 #define MAAT_FFMPEG_BIN "ffmpeg"
+#define MAAT_FFPROBE_BIN "ffprobe"
 #define MAAT_WHISPER_SAMPLE_RATE "16000"
 #define MAAT_CUT_METHOD "copy"
 #define MAAT_DEFAULT_AUDIO_EXT "mp3"

@@ -10,6 +10,18 @@
 #include <json-c/json.h>
 #include <stdlib.h>
 
+void transcripts_seg_append(struct json_object *segs, struct maat_buf *buf, double start,
+							double end, const char *text) {
+	struct json_object *o = json_object_new_object();
+	json_object_object_add(o, "start_s", json_object_new_double(start));
+	json_object_object_add(o, "end_s", json_object_new_double(end));
+	json_object_object_add(o, "text", json_object_new_string(text));
+	json_object_array_add(segs, o);
+
+	if (buf->len) maat_buf_putc(buf, ' ');
+	maat_buf_puts(buf, text);
+}
+
 int transcripts_save(struct db_pool *db, long episode_id, const char *kind,
 					 const char *text, const char *segments_json) {
 	char eid[MAAT_INT_STR_CAP];

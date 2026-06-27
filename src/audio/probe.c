@@ -4,8 +4,10 @@
 #include "probe.h"
 
 #include "core/log.h"
+#include "core/util.h"
 
 #include <magic.h>
+#include <stdlib.h>
 #include <string.h>
 
 static _Thread_local magic_t t_magic;
@@ -26,4 +28,28 @@ bool probe_is_audio(const char *path) {
 
 	const char *mime = magic_file(t_magic, path);
 	return mime && strncmp(mime, "audio/", 6) == 0;
+}
+
+double probe_duration(const char *ffprobe, const char *path) {
+	const char *argv[] = {ffprobe, "-v", "error", "-show_entries", "format=duration",
+						  "-of", "default=nw=1:nokey=1", path, NULL};
+	char *out = NULL;
+	double d = 0;
+	if (maat_run_capture(argv, &out) == 0 && out) d = atof(out);
+	free(out);
+	return d;
+}
+
+long probe_bitrate(const char *ffprobe, const char *path) {
+	const char *argv[] = {ffprobe, "-v", "error", "-select_streams",
+						  "a:0", "-show_entries", "stream=bit_rate",
+						  "-of", "default=nw=1:nokey=1", path, NULL};
+	char *out = NULL;
+	long b = 0;
+	if (maat_run_capture(argv, &out) == 0 && out) {
+		long v = atol(out);
+		if (v > 0) b = v;
+	}
+	free(out);
+	return b;
 }

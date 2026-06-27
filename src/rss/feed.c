@@ -51,7 +51,8 @@ static void url_ext(const char *url, char *out, size_t cap) {
 }
 
 static void ingest_item(struct db_pool *db, long feed_id, const char *dir,
-						const struct rss_item *item, bool allow_private, struct json_object *known) {
+						const struct rss_item *item, bool allow_private, struct json_object *known,
+						const char *ffprobe) {
 	// skip items we already have (from a prior poll) or have seen earlier in this
 	// same feed (duplicate guids); mark seen so an in-feed dup never re-downloads.
 	if (json_object_object_get_ex(known, item->guid, NULL)) return;
@@ -83,7 +84,7 @@ static void ingest_item(struct db_pool *db, long feed_id, const char *dir,
 	if (stat(path, &st) != 0) return;
 
 	long id = episodes_feed_insert(db, feed_id, item->guid, path, sha, item->title,
-								   (long)st.st_size, (long)st.st_mtime);
+								   (long)st.st_size, (long)st.st_mtime, probe_duration(ffprobe, path));
 	if (id > 0) {
 		log_info("new feed episode: %s", item->title);
 		transcribe_submit(db, id);
@@ -113,8 +114,10 @@ static void feed_run(void *arg) {
 			(int)sizeof dir &&
 		paths_mkdir_p(dir) == 0) {
 		struct json_object *known = episodes_known_guids(j->db, j->feed_id);
+		char *ffprobe = settings_get(j->db, "ffprobe_bin", MAAT_FFPROBE_BIN);
 		for (size_t i = 0; i < n; i++)
-			ingest_item(j->db, j->feed_id, dir, &items[i], allow_private, known);
+			ingest_item(j->db, j->feed_id, dir, &items[i], allow_private, known, ffprobe);
+		free(ffprobe);
 		json_object_put(known);
 	} else {
 		log_warn("feed: cannot create dir for feed %ld", j->feed_id);

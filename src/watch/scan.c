@@ -5,6 +5,7 @@
 
 #include "audio/probe.h"
 #include "config/config.h"
+#include "config/settings.h"
 #include "core/const.h"
 #include "core/log.h"
 #include "db/episodes.h"
@@ -84,7 +85,7 @@ static bool known_unchanged(struct json_object *known, const char *source,
 }
 
 static void scan_walk(struct db_pool *db, long watch_dir_id, struct json_object *known,
-					  const char *path, bool recursive, int depth) {
+					  const char *path, bool recursive, int depth, const char *ffprobe) {
 	DIR *d = opendir(path);
 	if (!d) {
 		log_warn("scan: cannot open %s", path);
@@ -106,7 +107,7 @@ static void scan_walk(struct db_pool *db, long watch_dir_id, struct json_object 
 
 		if (S_ISDIR(st.st_mode)) {
 			if (recursive && depth < MAAT_SCAN_MAX_DEPTH) {
-				scan_walk(db, watch_dir_id, known, full, recursive, depth + 1);
+				scan_walk(db, watch_dir_id, known, full, recursive, depth + 1, ffprobe);
 			}
 			continue;
 		}
@@ -125,8 +126,8 @@ static void scan_walk(struct db_pool *db, long watch_dir_id, struct json_object 
 			continue;
 		}
 
-		long id = episodes_upsert(db, watch_dir_id, full, hex, e->d_name,
-								  (long)st.st_size, (long)st.st_mtime);
+		long id = episodes_upsert(db, watch_dir_id, full, hex, e->d_name, (long)st.st_size,
+								  (long)st.st_mtime, probe_duration(ffprobe, full));
 		if (id > 0) {
 			log_info("queued episode: %s", full);
 			transcribe_submit(db, id);
@@ -138,7 +139,9 @@ static void scan_walk(struct db_pool *db, long watch_dir_id, struct json_object 
 
 void scan_dir(struct db_pool *db, long watch_dir_id, const char *path, bool recursive) {
 	struct json_object *known = episodes_known(db, watch_dir_id);
-	scan_walk(db, watch_dir_id, known, path, recursive, 0);
+	char *ffprobe = settings_get(db, "ffprobe_bin", MAAT_FFPROBE_BIN);
+	scan_walk(db, watch_dir_id, known, path, recursive, 0, ffprobe);
+	free(ffprobe);
 	json_object_put(known);
 }
 

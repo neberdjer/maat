@@ -62,6 +62,7 @@ MAAT_SRCS := \
 	src/transcribe/whisper.c \
 	src/audio/cut.c \
 	src/audio/probe.c \
+	src/core/json.c \
 	src/pipeline/pool.c \
 	src/pipeline/scheduler.c \
 	src/rss/parse.c \

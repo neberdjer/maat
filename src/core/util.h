@@ -19,6 +19,7 @@ bool maat_in_path(const char *bin);
 int maat_resolve_in_path(const char *bin, char *out, size_t cap);
 
 int maat_run(const char *const argv[]);
+int maat_run_capture(const char *const argv[], char **out);
 
 int maat_read_file(const char *path, size_t max_bytes, char **out, size_t *out_len);
 

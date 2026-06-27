@@ -12,16 +12,26 @@
 #include <stdlib.h>
 
 long episodes_upsert(struct db_pool *db, long watch_dir_id, const char *source,
-					 const char *sha256, const char *title, long size_bytes, long mtime) {
-	char wid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP];
-	const char *params[6] = {maat_ltoa(wid, sizeof wid, watch_dir_id), source, sha256,
-							 title, maat_ltoa(sz, sizeof sz, size_bytes),
-							 maat_ltoa(mt, sizeof mt, mtime)};
+					 const char *sha256, const char *title, long size_bytes, long mtime,
+					 double duration_s) {
+	char wid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
+	const char *durp = NULL;
+	if (duration_s > 0) {
+		snprintf(dur, sizeof dur, "%.3f", duration_s);
+		durp = dur;
+	}
+	const char *params[7] = {maat_ltoa(wid, sizeof wid, watch_dir_id),
+							 source,
+							 sha256,
+							 title,
+							 maat_ltoa(sz, sizeof sz, size_bytes),
+							 maat_ltoa(mt, sizeof mt, mtime),
+							 durp};
 
 	char *id = db_scalar(
 		db,
-		"INSERT INTO episodes (watch_dir_id, source, sha256, title, size_bytes, mtime)"
-		" VALUES ($1, $2, $3, $4, $5, $6)"
+		"INSERT INTO episodes (watch_dir_id, source, sha256, title, size_bytes, mtime, duration_s)"
+		" VALUES ($1, $2, $3, $4, $5, $6, $7)"
 		" ON CONFLICT (source) DO UPDATE SET"
 		"   sha256 = EXCLUDED.sha256,"
 		"   size_bytes = EXCLUDED.size_bytes,"
@@ -31,10 +41,10 @@ long episodes_upsert(struct db_pool *db, long watch_dir_id, const char *source,
 		"   error = CASE WHEN episodes.sha256 IS DISTINCT FROM EXCLUDED.sha256"
 		"                THEN NULL ELSE episodes.error END,"
 		"   duration_s = CASE WHEN episodes.sha256 IS DISTINCT FROM EXCLUDED.sha256"
-		"                     THEN NULL ELSE episodes.duration_s END,"
+		"                     THEN EXCLUDED.duration_s ELSE episodes.duration_s END,"
 		"   updated_at = now()"
 		" RETURNING CASE WHEN status = 'pending' THEN id ELSE 0 END",
-		6, params);
+		7, params);
 
 	long out = id ? atol(id) : -1;
 	free(id);
@@ -71,21 +81,28 @@ char *episodes_feed_token(struct db_pool *db, long episode_id) {
 }
 
 long episodes_feed_insert(struct db_pool *db, long feed_id, const char *guid, const char *source,
-						  const char *sha256, const char *title, long size_bytes, long mtime) {
-	char fid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP];
-	const char *params[7] = {maat_ltoa(fid, sizeof fid, feed_id),
+						  const char *sha256, const char *title, long size_bytes, long mtime,
+						  double duration_s) {
+	char fid[MAAT_INT_STR_CAP], sz[MAAT_INT_STR_CAP], mt[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
+	const char *durp = NULL;
+	if (duration_s > 0) {
+		snprintf(dur, sizeof dur, "%.3f", duration_s);
+		durp = dur;
+	}
+	const char *params[8] = {maat_ltoa(fid, sizeof fid, feed_id),
 							 guid,
 							 source,
 							 sha256,
 							 title,
 							 maat_ltoa(sz, sizeof sz, size_bytes),
-							 maat_ltoa(mt, sizeof mt, mtime)};
+							 maat_ltoa(mt, sizeof mt, mtime),
+							 durp};
 
 	char *id = db_scalar(
 		db,
-		"INSERT INTO episodes (feed_id, guid, source, sha256, title, size_bytes, mtime)"
-		" VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (source) DO NOTHING RETURNING id",
-		7, params);
+		"INSERT INTO episodes (feed_id, guid, source, sha256, title, size_bytes, mtime, duration_s)"
+		" VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (source) DO NOTHING RETURNING id",
+		8, params);
 
 	long out = id ? atol(id) : -1;
 	free(id);
@@ -163,10 +180,12 @@ int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s) {
 	char idb[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
 	snprintf(dur, sizeof dur, "%.3f", duration_s);
 	const char *params[2] = {maat_ltoa(idb, sizeof idb, id), dur};
+	// duration is set at ingest (ffprobe); only backfill from the transcript tail
+	// if the ingest probe was unavailable.
 	return db_exec_ok(
 		db,
-		"UPDATE episodes SET status = 'detecting', duration_s = $2, updated_at = now()"
-		" WHERE id = $1",
+		"UPDATE episodes SET status = 'detecting', duration_s = COALESCE(duration_s, $2),"
+		" updated_at = now() WHERE id = $1",
 		2, params);
 }
 

@@ -57,14 +57,7 @@ static int parse_whisper(const char *path, char **segs_out, char **text_out, dou
 		while (*t == ' ')
 			t++;
 
-		struct json_object *seg = json_object_new_object();
-		json_object_object_add(seg, "start_s", json_object_new_double(start));
-		json_object_object_add(seg, "end_s", json_object_new_double(end));
-		json_object_object_add(seg, "text", json_object_new_string(t));
-		json_object_array_add(segs, seg);
-
-		if (text.len) maat_buf_putc(&text, ' ');
-		maat_buf_puts(&text, t);
+		transcripts_seg_append(segs, &text, start, end, t);
 	}
 
 	maat_buf_putc(&text, '\0');

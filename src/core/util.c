@@ -114,6 +114,57 @@ int maat_run(const char *const argv[]) {
 	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+int maat_run_capture(const char *const argv[], char **out) {
+	*out = NULL;
+	int pipefd[2];
+	if (pipe(pipefd) != 0) return -1;
+
+	pid_t pid = fork();
+	if (pid < 0) {
+		close(pipefd[0]);
+		close(pipefd[1]);
+		return -1;
+	}
+	if (pid == 0) {
+		close(pipefd[0]);
+		dup2(pipefd[1], STDOUT_FILENO);
+		int dn = open("/dev/null", O_WRONLY | O_CLOEXEC);
+		if (dn >= 0) {
+			dup2(dn, STDERR_FILENO);
+			if (dn > STDERR_FILENO) close(dn);
+		}
+		if (pipefd[1] > STDOUT_FILENO) close(pipefd[1]);
+		execvp(argv[0], (char *const *)argv);
+		_exit(127);
+	}
+
+	close(pipefd[1]);
+	struct maat_buf buf = {0};
+	for (;;) {
+		char chunk[4096];
+		ssize_t r = read(pipefd[0], chunk, sizeof chunk);
+		if (r == 0) break;
+		if (r < 0) {
+			if (errno == EINTR) continue;
+			break;
+		}
+		maat_buf_putn(&buf, chunk, (size_t)r);
+	}
+	close(pipefd[0]);
+
+	int status;
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR) {
+			maat_buf_free(&buf);
+			return -1;
+		}
+	}
+
+	maat_buf_putc(&buf, '\0');
+	*out = buf.data;
+	return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
 int maat_read_file(const char *path, size_t max_bytes, char **out, size_t *out_len) {
 	int fd = open(path, O_RDONLY | O_CLOEXEC);
 	if (fd < 0) return -1;

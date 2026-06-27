@@ -7,5 +7,7 @@
 #include <stdbool.h>
 
 bool probe_is_audio(const char *path);
+double probe_duration(const char *ffprobe, const char *path);
+long probe_bitrate(const char *ffprobe, const char *path);
 
 #endif
