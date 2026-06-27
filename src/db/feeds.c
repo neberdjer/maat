@@ -39,13 +39,10 @@ int feeds_each(struct db_pool *db, feed_fn fn, void *ud) {
 	return rc;
 }
 
-int feeds_token_ok(struct db_pool *db, long feed_id, const char *token) {
+char *feeds_token(struct db_pool *db, long feed_id) {
 	char fid[MAAT_INT_STR_CAP];
-	const char *params[2] = {maat_ltoa(fid, sizeof fid, feed_id), token};
-	char *v = db_scalar(db, "SELECT 1 FROM feeds WHERE id = $1 AND token = $2", 2, params);
-	int ok = v != NULL;
-	free(v);
-	return ok;
+	const char *params[1] = {maat_ltoa(fid, sizeof fid, feed_id)};
+	return db_scalar(db, "SELECT token FROM feeds WHERE id = $1", 1, params);
 }
 
 struct json_object *feeds_list(struct db_pool *db) {

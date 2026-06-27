@@ -86,7 +86,7 @@ int feeds_handler(struct mg_connection *conn, void *cbdata) {
 	if (!api_path_id_sub(tail, &id, &sub) || strcmp(sub, "rss") != 0)
 		return send_err(conn, 404, "not_found", "unknown feed route");
 
-	if (!auth_feed(conn, db, id, feeds_token_ok))
+	if (!auth_feed(conn, db, id, feeds_token))
 		return send_err(conn, 401, "unauthorized", "feed token required");
 	return serve_rss(conn, db, id);
 }

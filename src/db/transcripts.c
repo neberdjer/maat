@@ -23,6 +23,13 @@ int transcripts_save(struct db_pool *db, long episode_id, const char *kind,
 		4, params);
 }
 
+char *transcripts_text(struct db_pool *db, long episode_id, const char *kind) {
+	char eid[MAAT_INT_STR_CAP];
+	const char *params[2] = {maat_ltoa(eid, sizeof eid, episode_id), kind};
+	return db_scalar(db, "SELECT text FROM transcripts WHERE episode_id = $1 AND kind = $2", 2,
+					 params);
+}
+
 struct json_object *transcripts_segments(struct db_pool *db, long episode_id, const char *kind) {
 	char eid[MAAT_INT_STR_CAP];
 	const char *params[2] = {maat_ltoa(eid, sizeof eid, episode_id), kind};

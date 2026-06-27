@@ -37,6 +37,35 @@ int segments_set_cut_path(struct db_pool *db, long segment_id, const char *cut_p
 	return db_exec_ok(db, "UPDATE segments SET cut_path = $2 WHERE id = $1", 2, params);
 }
 
+struct json_object *segments_list(struct db_pool *db, long episode_id) {
+	char eid[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(eid, sizeof eid, episode_id)};
+	return db_query_rows_params(
+		db,
+		"SELECT id, original_start_s, original_end_s, start_s, end_s, confidence, reason,"
+		" transcript_excerpt, action, false_positive, user_edited, cut_path"
+		" FROM segments WHERE episode_id = $1 ORDER BY start_s",
+		1, params);
+}
+
+int segments_update(struct db_pool *db, long segment_id, long episode_id, const char *false_positive,
+					const char *start_s, const char *end_s, const char *action) {
+	char sid[MAAT_INT_STR_CAP], eid[MAAT_INT_STR_CAP];
+	const char *params[6] = {maat_ltoa(sid, sizeof sid, segment_id),
+							 maat_ltoa(eid, sizeof eid, episode_id), false_positive, start_s, end_s,
+							 action};
+	return db_exec_params(
+		db,
+		"UPDATE segments SET"
+		"   false_positive = COALESCE($3::boolean, false_positive),"
+		"   start_s = COALESCE($4::double precision, start_s),"
+		"   end_s = COALESCE($5::double precision, end_s),"
+		"   action = COALESCE($6, action),"
+		"   user_edited = true"
+		" WHERE id = $1 AND episode_id = $2",
+		6, params);
+}
+
 struct json_object *segments_removed(struct db_pool *db, long episode_id) {
 	char eid[MAAT_INT_STR_CAP];
 	const char *params[1] = {maat_ltoa(eid, sizeof eid, episode_id)};

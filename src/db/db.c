@@ -193,3 +193,16 @@ struct json_object *db_query_rows(struct db_pool *p, const char *sql) {
 	db_release(p, c);
 	return out;
 }
+
+struct json_object *db_query_rows_params(struct db_pool *p, const char *sql, int nparams,
+										 const char *const *params) {
+	PGconn *c = db_acquire(p);
+	PGresult *r = PQexecParams(c, sql, nparams, NULL, params, NULL, NULL, 0);
+
+	struct json_object *out = NULL;
+	if (PQresultStatus(r) == PGRES_TUPLES_OK) out = db_rows_to_json(r);
+
+	PQclear(r);
+	db_release(p, c);
+	return out;
+}

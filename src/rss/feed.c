@@ -19,6 +19,7 @@
 #include "transcribe/whisper.h"
 #include "vendor/sha256/sha256.h"
 
+#include <json-c/json.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,8 +51,11 @@ static void url_ext(const char *url, char *out, size_t cap) {
 }
 
 static void ingest_item(struct db_pool *db, long feed_id, const char *dir,
-						const struct rss_item *item, bool allow_private) {
-	if (episodes_feed_item_exists(db, feed_id, item->guid)) return;
+						const struct rss_item *item, bool allow_private, struct json_object *known) {
+	// skip items we already have (from a prior poll) or have seen earlier in this
+	// same feed (duplicate guids); mark seen so an in-feed dup never re-downloads.
+	if (json_object_object_get_ex(known, item->guid, NULL)) return;
+	json_object_object_add(known, item->guid, NULL);
 
 	char stem[SHA256_HEX_SIZE], ext[16], path[MAAT_PATH_MAX];
 	hash_sha256_hex(item->guid, strlen(item->guid), stem);
@@ -108,8 +112,10 @@ static void feed_run(void *arg) {
 	if (snprintf(dir, sizeof dir, "%s/%s/%ld", config()->data_dir, MAAT_FEEDS_SUBDIR, j->feed_id) <
 			(int)sizeof dir &&
 		paths_mkdir_p(dir) == 0) {
+		struct json_object *known = episodes_known_guids(j->db, j->feed_id);
 		for (size_t i = 0; i < n; i++)
-			ingest_item(j->db, j->feed_id, dir, &items[i], allow_private);
+			ingest_item(j->db, j->feed_id, dir, &items[i], allow_private, known);
+		json_object_put(known);
 	} else {
 		log_warn("feed: cannot create dir for feed %ld", j->feed_id);
 	}
@@ -133,7 +139,7 @@ void feed_submit(struct db_pool *db, long feed_id, const char *url) {
 		free(j);
 		return;
 	}
-	pool_submit(POOL_GENERAL, feed_run, j, feed_free);
+	pool_submit(POOL_NET, feed_run, j, feed_free);
 }
 
 static void submit_cb(long id, const char *url, void *ud) {

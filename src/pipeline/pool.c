@@ -120,13 +120,21 @@ int pool_start(int workers) {
 		one_stop(&g_pools[POOL_GENERAL]);
 		return -1;
 	}
+	if (one_start(&g_pools[POOL_NET], MAAT_NET_WORKERS) != 0) {
+		one_stop(&g_pools[POOL_CUT]);
+		one_stop(&g_pools[POOL_GPU]);
+		one_stop(&g_pools[POOL_GENERAL]);
+		return -1;
+	}
 
-	log_info("worker pool: %d general + %d transcribe + %d cut", g_pools[POOL_GENERAL].nthreads,
-			 g_pools[POOL_GPU].nthreads, g_pools[POOL_CUT].nthreads);
+	log_info("worker pool: %d general + %d transcribe + %d cut + %d net",
+			 g_pools[POOL_GENERAL].nthreads, g_pools[POOL_GPU].nthreads, g_pools[POOL_CUT].nthreads,
+			 g_pools[POOL_NET].nthreads);
 	return 0;
 }
 
 void pool_stop(void) {
+	one_stop(&g_pools[POOL_NET]);
 	one_stop(&g_pools[POOL_CUT]);
 	one_stop(&g_pools[POOL_GPU]);
 	one_stop(&g_pools[POOL_GENERAL]);

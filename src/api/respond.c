@@ -13,13 +13,13 @@
 
 bool api_path_id_sub(const char *tail, long *id, const char **sub) {
 	const char *slash = strchr(tail, '/');
-	size_t n = slash ? (size_t)(slash - tail) : 0;
+	size_t n = slash ? (size_t)(slash - tail) : strlen(tail);
 	char idbuf[MAAT_INT_STR_CAP];
 	if (n == 0 || n >= sizeof idbuf) return false;
 	memcpy(idbuf, tail, n);
 	idbuf[n] = '\0';
 	if (!maat_parse_long(idbuf, id)) return false;
-	*sub = slash + 1;
+	*sub = slash ? slash + 1 : tail + n;
 	return true;
 }
 
@@ -35,6 +35,10 @@ static const char *reason(int status) {
 		return "Forbidden";
 	case 404:
 		return "Not Found";
+	case 405:
+		return "Method Not Allowed";
+	case 409:
+		return "Conflict";
 	case 500:
 		return "Internal Server Error";
 	default:

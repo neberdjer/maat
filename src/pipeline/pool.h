@@ -8,6 +8,7 @@ enum pool_lane {
 	POOL_GENERAL,
 	POOL_GPU,
 	POOL_CUT,
+	POOL_NET,
 	POOL_LANE_COUNT,
 };
 

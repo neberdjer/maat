@@ -41,25 +41,33 @@ long episodes_upsert(struct db_pool *db, long watch_dir_id, const char *source,
 	return out;
 }
 
-int episodes_feed_item_exists(struct db_pool *db, long feed_id, const char *guid) {
+struct json_object *episodes_known_guids(struct db_pool *db, long feed_id) {
 	char fid[MAAT_INT_STR_CAP];
-	const char *params[2] = {maat_ltoa(fid, sizeof fid, feed_id), guid};
-	char *v = db_scalar(db, "SELECT 1 FROM episodes WHERE feed_id = $1 AND guid = $2", 2, params);
-	int exists = v != NULL;
-	free(v);
-	return exists;
+	const char *params[1] = {maat_ltoa(fid, sizeof fid, feed_id)};
+
+	PGconn *c = db_acquire(db);
+	PGresult *r = PQexecParams(c, "SELECT guid FROM episodes WHERE feed_id = $1", 1, NULL, params,
+							   NULL, NULL, 0);
+
+	struct json_object *set = json_object_new_object();
+	if (PQresultStatus(r) == PGRES_TUPLES_OK) {
+		int n = PQntuples(r);
+		for (int i = 0; i < n; i++)
+			json_object_object_add(set, PQgetvalue(r, i, 0), NULL);
+	}
+
+	PQclear(r);
+	db_release(db, c);
+	return set;
 }
 
-int episodes_feed_token_ok(struct db_pool *db, long episode_id, const char *token) {
+char *episodes_feed_token(struct db_pool *db, long episode_id) {
 	char eid[MAAT_INT_STR_CAP];
-	const char *params[2] = {maat_ltoa(eid, sizeof eid, episode_id), token};
-	char *v = db_scalar(db,
-						"SELECT 1 FROM episodes e JOIN feeds f ON f.id = e.feed_id"
-						" WHERE e.id = $1 AND f.token = $2",
-						2, params);
-	int ok = v != NULL;
-	free(v);
-	return ok;
+	const char *params[1] = {maat_ltoa(eid, sizeof eid, episode_id)};
+	return db_scalar(db,
+					 "SELECT f.token FROM episodes e JOIN feeds f ON f.id = e.feed_id"
+					 " WHERE e.id = $1",
+					 1, params);
 }
 
 long episodes_feed_insert(struct db_pool *db, long feed_id, const char *guid, const char *source,
@@ -258,4 +266,33 @@ struct json_object *episodes_list(struct db_pool *db) {
 		db,
 		"SELECT id, title, source, sha256, status, duration_s, created_at"
 		" FROM episodes ORDER BY created_at DESC, id DESC");
+}
+
+struct json_object *episodes_get(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	struct json_object *rows = db_query_rows_params(
+		db,
+		"SELECT id, feed_id, watch_dir_id, guid, title, source, output_path, sha256, status,"
+		" duration_s, out_duration_s, error, created_at, updated_at FROM episodes WHERE id = $1",
+		1, params);
+	if (!rows) return NULL;
+
+	struct json_object *obj = NULL;
+	if (json_object_array_length(rows) > 0)
+		obj = json_object_get(json_object_array_get_idx(rows, 0));
+	json_object_put(rows);
+	return obj;
+}
+
+int episodes_request_recut(struct db_pool *db, long id) {
+	char idb[MAAT_INT_STR_CAP];
+	const char *params[1] = {maat_ltoa(idb, sizeof idb, id)};
+	char *v = db_scalar(db,
+						"UPDATE episodes SET status = 'processing', updated_at = now()"
+						" WHERE id = $1 AND status IN ('done', 'error') RETURNING id",
+						1, params);
+	int ok = v != NULL;
+	free(v);
+	return ok;
 }

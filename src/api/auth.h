@@ -13,6 +13,6 @@ struct db_pool;
 bool auth_admin(struct mg_connection *conn);
 bool auth_query_token(struct mg_connection *conn, char *out, size_t cap);
 bool auth_feed(struct mg_connection *conn, struct db_pool *db, long id,
-			   int (*token_ok)(struct db_pool *, long, const char *));
+			   char *(*get_token)(struct db_pool *, long));
 
 #endif

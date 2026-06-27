@@ -7,6 +7,7 @@
 #include "core/const.h"
 #include "vendor/civetweb/civetweb.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 static bool ct_eq(const char *a, const char *b) {
@@ -36,8 +37,14 @@ bool auth_query_token(struct mg_connection *conn, char *out, size_t cap) {
 }
 
 bool auth_feed(struct mg_connection *conn, struct db_pool *db, long id,
-			   int (*token_ok)(struct db_pool *, long, const char *)) {
+			   char *(*get_token)(struct db_pool *, long)) {
 	if (auth_admin(conn)) return true;
-	char tok[MAAT_TOKEN_CAP];
-	return auth_query_token(conn, tok, sizeof tok) && token_ok(db, id, tok);
+
+	char provided[MAAT_TOKEN_CAP];
+	if (!auth_query_token(conn, provided, sizeof provided)) return false;
+
+	char *stored = get_token(db, id);
+	bool ok = stored && stored[0] && ct_eq(provided, stored);
+	free(stored);
+	return ok;
 }
