@@ -21,8 +21,6 @@ static bool ct_eq(const char *a, const char *b) {
 
 bool auth_admin(struct mg_connection *conn) {
 	const char *token = config()->api_token;
-	// open only when no token is set; config_load refuses to start in this state
-	// unless bound to loopback, so this is reachable for localhost dev only.
 	if (!token || !token[0]) return true;
 
 	const char *h = mg_get_header(conn, "Authorization");

@@ -7,26 +7,42 @@
 #include "core/util.h"
 
 #include <magic.h>
+#include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
 
-static _Thread_local magic_t t_magic;
-static _Thread_local bool t_tried;
+static pthread_key_t magic_key;
+static pthread_once_t magic_once = PTHREAD_ONCE_INIT;
+static _Thread_local bool magic_failed;
+
+static void magic_dtor(void *m) {
+	magic_close((magic_t)m);
+}
+
+static void magic_make_key(void) {
+	pthread_key_create(&magic_key, magic_dtor);
+}
 
 bool probe_is_audio(const char *path) {
-	if (!t_tried) {
-		t_tried = true;
-		t_magic = magic_open(MAGIC_MIME_TYPE);
-		if (t_magic && magic_load(t_magic, NULL) != 0) {
-			magic_close(t_magic);
-			t_magic = NULL;
+	pthread_once(&magic_once, magic_make_key);
+
+	magic_t m = pthread_getspecific(magic_key);
+	if (!m) {
+		if (magic_failed) return true;
+		m = magic_open(MAGIC_MIME_TYPE);
+		if (m && magic_load(m, NULL) != 0) {
+			magic_close(m);
+			m = NULL;
 		}
-		if (!t_magic) log_warn("probe: libmagic unavailable; audio content checks disabled");
+		if (!m) {
+			magic_failed = true;
+			log_warn("probe: libmagic unavailable; audio content checks disabled");
+			return true;
+		}
+		pthread_setspecific(magic_key, m);
 	}
 
-	if (!t_magic) return true;
-
-	const char *mime = magic_file(t_magic, path);
+	const char *mime = magic_file(m, path);
 	return mime && strncmp(mime, "audio/", 6) == 0;
 }
 

@@ -180,8 +180,6 @@ int episodes_finish_transcribe(struct db_pool *db, long id, double duration_s) {
 	char idb[MAAT_INT_STR_CAP], dur[MAAT_INT_STR_CAP];
 	snprintf(dur, sizeof dur, "%.3f", duration_s);
 	const char *params[2] = {maat_ltoa(idb, sizeof idb, id), dur};
-	// duration is set at ingest (ffprobe); only backfill from the transcript tail
-	// if the ingest probe was unavailable.
 	return db_exec_ok(
 		db,
 		"UPDATE episodes SET status = 'detecting', duration_s = COALESCE(duration_s, $2),"

@@ -53,8 +53,6 @@ static void url_ext(const char *url, char *out, size_t cap) {
 static void ingest_item(struct db_pool *db, long feed_id, const char *dir,
 						const struct rss_item *item, bool allow_private, struct json_object *known,
 						const char *ffprobe) {
-	// skip items we already have (from a prior poll) or have seen earlier in this
-	// same feed (duplicate guids); mark seen so an in-feed dup never re-downloads.
 	if (json_object_object_get_ex(known, item->guid, NULL)) return;
 	json_object_object_add(known, item->guid, NULL);
 

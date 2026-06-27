@@ -8,8 +8,6 @@
 
 struct json_object;
 
-// typed field accessors: return false / NULL when the key is absent or has the
-// wrong type, so callers skip the get_ex + type-check + getter boilerplate.
 bool json_get_double(struct json_object *o, const char *key, double *out);
 bool json_get_int64(struct json_object *o, const char *key, long *out);
 bool json_get_bool(struct json_object *o, const char *key, bool *out);
